@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/models.dart';
 import '../services/database_service.dart';
 import '../services/formatters.dart';
+import '../services/insights_engine.dart';
 import '../services/ledgr_full_excel_service.dart';
 import '../services/money_manager_excel_service.dart';
 import '../services/money_manager_sqlite_service.dart';
@@ -290,6 +291,31 @@ class AppController extends ChangeNotifier {
       };
     }).toList();
 
+    // 6. Net worth 30d sparkline, budget pace & 7-day streak for opt-in Insights widgets
+    final nwSpark = InsightsEngine.computeNetWorthSparkline30d(
+      accounts: accounts,
+      customGroups: customAccountGroups,
+      transactions: transactions,
+      nowOverride: now,
+    );
+    final nwDelta = nwSpark.length >= 2 ? (nwSpark.last - nwSpark.first) : 0.0;
+    final nwDeltaText = nwDelta >= 0 ? '+${fmt(nwDelta)} (30d)' : '${fmt(nwDelta)} (30d)';
+
+    final paceLimit = globalBudget?.limitAmount ?? budgets.fold<double>(0, (s, b) => s + b.limitAmount);
+    final paceData = InsightsEngine.computeSpendingPace(
+      cycleTxns: mTxns,
+      windowStart: ws,
+      windowEnd: we,
+      budgetLimit: paceLimit,
+      nowOverride: now,
+    );
+    final paceBadge = switch (paceData.status) {
+      'over_budget' => 'Over budget',
+      'fast' => 'Above pace',
+      _ => 'On track',
+    };
+    final streak7 = InsightsEngine.computeSevenDayStreak(transactions, nowOverride: now);
+
     await WidgetSyncService.syncSummary(
       netWorth: fmt(netWorth),
       monthIncome: fmt(mTot.income),
@@ -307,6 +333,14 @@ class AppController extends ChangeNotifier {
       chartDays: chartPayload,
       topCategories: catPayload,
       budgetItems: budgetPayload,
+      nwSpark30d: hideBalances ? const [] : nwSpark,
+      nwDeltaText: nwDeltaText,
+      paceTitle: 'DAY ${paceData.elapsedDays}/${paceData.daysInCycle} · ${(paceData.budgetPctSpent * 100).clamp(0, 999).toStringAsFixed(0)}% BUDGET',
+      paceBadge: paceBadge,
+      pacePct: paceLimit > 0 ? paceData.budgetPctSpent.clamp(0.0, 1.0) : paceData.expectedPctToday,
+      paceStatus: paceData.status,
+      streakLevels: streak7.levels,
+      streakDays: streak7.streak,
     );
   }
 

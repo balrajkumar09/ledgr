@@ -8,6 +8,7 @@ import '../widgets/undo_bar.dart';
 import '../models/models.dart';
 import 'accounts_screen.dart';
 import 'add_tx_sheet.dart';
+import 'insights_screen.dart';
 import 'more_screen.dart';
 import 'stats_screen.dart';
 import 'transactions_screen.dart';
@@ -52,6 +53,8 @@ class _HomeShellState extends State<HomeShell> {
         setState(() => _tab = 1);
       case 'open_assets':
         setState(() => _tab = 2);
+      case 'open_insights':
+        setState(() => _tab = 3);
     }
   }
 
@@ -79,6 +82,7 @@ class _HomeShellState extends State<HomeShell> {
         },
       ),
       AccountsScreen(ctrl: widget.ctrl, isVisible: _tab == 2),
+      InsightsScreen(ctrl: widget.ctrl, isVisible: _tab == 3),
       MoreScreen(ctrl: widget.ctrl),
     ];
     final bottomInset = MediaQuery.of(context).padding.bottom;
@@ -150,7 +154,7 @@ class _HomeShellState extends State<HomeShell> {
                 children: [
                   Container(
                     height: 62,
-                    padding: const EdgeInsets.only(left: 8, right: 72),
+                    padding: const EdgeInsets.only(left: 6, right: 70),
                     decoration: BoxDecoration(
                       color: p.dockBg,
                       borderRadius: BorderRadius.circular(28),
@@ -168,7 +172,8 @@ class _HomeShellState extends State<HomeShell> {
                         _dockItem(p, 0, Icons.receipt_long_rounded, 'Trans.'),
                         _dockItem(p, 1, Icons.donut_large_rounded, 'Stats'),
                         _dockItem(p, 2, Icons.account_balance_wallet_rounded, 'Assets'),
-                        _dockItem(p, 3, Icons.grid_view_rounded, 'More'),
+                        _dockItem(p, 3, Icons.insights_rounded, 'Insights'),
+                        _dockItem(p, 4, Icons.grid_view_rounded, 'More'),
                       ],
                     ),
                   ),
@@ -237,23 +242,25 @@ class _HomeShellState extends State<HomeShell> {
             AnimatedContainer(
               duration: const Duration(milliseconds: 220),
               curve: Curves.easeOutCubic,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
                 color: active ? p.accent.withValues(alpha: 0.16) : Colors.transparent,
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Icon(
                 icon,
-                size: 21,
+                size: 20,
                 color: active ? p.accent : p.textTertiary,
               ),
             ),
             const SizedBox(height: 2),
             Text(
               label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: active ? p.textPrimary : p.textTertiary,
-                fontSize: 10.5,
+                fontSize: 9.6,
                 fontWeight: active ? FontWeight.w700 : FontWeight.w500,
               ),
             ),

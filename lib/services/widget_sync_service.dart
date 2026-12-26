@@ -26,6 +26,14 @@ class WidgetSyncService {
     List<Map<String, Object?>> chartDays = const [],
     List<Map<String, Object?>> topCategories = const [],
     List<Map<String, Object?>> budgetItems = const [],
+    List<double> nwSpark30d = const [],
+    String nwDeltaText = '',
+    String paceTitle = 'BUDGET PACE',
+    String paceBadge = 'On track',
+    double pacePct = 0.0,
+    String paceStatus = 'ok',
+    List<int> streakLevels = const [],
+    int streakDays = 0,
   }) async {
     if (!Platform.isAndroid) return;
     try {
@@ -46,6 +54,14 @@ class WidgetSyncService {
         'chartDaysJson': jsonEncode(chartDays),
         'topCategoriesJson': jsonEncode(topCategories),
         'budgetsJson': jsonEncode(budgetItems),
+        'nwSparkJson': jsonEncode(nwSpark30d),
+        'nwDeltaText': nwDeltaText,
+        'paceTitle': paceTitle,
+        'paceBadge': paceBadge,
+        'pacePct': pacePct.clamp(0.0, 1.0),
+        'paceStatus': paceStatus,
+        'streakLevelsJson': jsonEncode(streakLevels),
+        'streakDays': streakDays,
       });
     } catch (_) {
       // Safe no-op in tests or unsupported platforms.

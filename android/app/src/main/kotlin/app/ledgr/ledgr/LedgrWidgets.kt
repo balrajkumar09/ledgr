@@ -69,6 +69,9 @@ object LedgrWidgetUpdater {
             LedgrChartWidget::class.java,
             LedgrCategoriesWidget::class.java,
             LedgrBudgetsWidget::class.java,
+            LedgrNetWorthSparkWidget::class.java,
+            LedgrBudgetPaceWidget::class.java,
+            LedgrStreakWidget::class.java,
         )
         for (cls in providers) {
             val ids = mgr.getAppWidgetIds(ComponentName(context, cls))
@@ -563,5 +566,155 @@ class LedgrBudgetsWidgetService : RemoteViewsService() {
         override fun getViewTypeCount(): Int = 1
         override fun getItemId(position: Int): Long = position.toLong()
         override fun hasStableIds(): Boolean = false
+    }
+}
+
+/** 4×2 30-Day Net Worth Trend Sparkline Widget (rendered via Canvas Bitmap) */
+class LedgrNetWorthSparkWidget : AppWidgetProvider() {
+    override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) {
+        val prefs = context.getSharedPreferences(LedgrWidgetPrefs.NAME, Context.MODE_PRIVATE)
+        val hidden = prefs.getBoolean("hidden", false)
+        val nwText = if (hidden) "••••" else (prefs.getString("netWorth", "₹0") ?: "₹0")
+        val deltaText = if (hidden) "Privacy" else (prefs.getString("nwDeltaText", "Today") ?: "Today")
+        val raw = prefs.getString("nwSparkJson", "[]") ?: "[]"
+        val arr = try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
+        val bmp = renderSparkBitmap(arr, hidden)
+
+        for (id in ids) {
+            val views = RemoteViews(context.packageName, R.layout.widget_nw_spark)
+            views.setTextViewText(R.id.wnw_value, nwText)
+            views.setTextViewText(R.id.wnw_delta, deltaText)
+            val isNeg = deltaText.startsWith("-")
+            views.setTextColor(
+                R.id.wnw_delta,
+                if (hidden) Color.parseColor("#FF9C9CAD")
+                else if (isNeg) Color.parseColor("#FFFF5A72")
+                else Color.parseColor("#FF00F0A8"),
+            )
+            views.setImageViewBitmap(R.id.wnw_img, bmp)
+            views.setOnClickPendingIntent(R.id.wnw_root, LedgrWidgetUpdater.actionIntent(context, "open_insights", 901))
+            mgr.updateAppWidget(id, views)
+        }
+    }
+
+    private fun renderSparkBitmap(arr: JSONArray, hidden: Boolean): Bitmap {
+        val w = 640
+        val h = 180
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        if (hidden || arr.length() < 2) {
+            val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#FF7A7A8C")
+                textSize = 26f
+                textAlign = Paint.Align.CENTER
+                isFakeBoldText = true
+            }
+            canvas.drawText(if (hidden) "•••• Privacy Mode ••••" else "Add more entries to plot", w / 2f, h / 2f + 8f, tp)
+            return bmp
+        }
+        val pts = DoubleArray(arr.length()) { arr.optDouble(it, 0.0) }
+        val minV = pts.minOrNull() ?: 0.0
+        val maxV = pts.maxOrNull() ?: 1.0
+        val span = max(1.0, maxV - minV) * 1.15
+        val path = android.graphics.Path()
+        val fill = android.graphics.Path()
+        for (i in pts.indices) {
+            val x = (i.toFloat() / (pts.size - 1)) * (w - 16f) + 8f
+            val y = h - 14f - (((pts[i] - (minV - span * 0.05)) / span) * (h - 28f)).toFloat()
+            if (i == 0) {
+                path.moveTo(x, y)
+                fill.moveTo(x, h - 8f)
+                fill.lineTo(x, y)
+            } else {
+                path.lineTo(x, y)
+                fill.lineTo(x, y)
+            }
+        }
+        fill.lineTo(w - 8f, h - 8f)
+        fill.close()
+        val trendUp = pts.last() >= pts.first()
+        val strokeCol = if (trendUp) Color.parseColor("#FF00F0A8") else Color.parseColor("#FFFF5A72")
+        val fillCol = if (trendUp) Color.parseColor("#3300F0A8") else Color.parseColor("#33FF5A72")
+        canvas.drawPath(fill, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fillCol })
+        canvas.drawPath(
+            path,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = strokeCol
+                style = Paint.Style.STROKE
+                strokeWidth = 5f
+                strokeCap = Paint.Cap.ROUND
+            },
+        )
+        return bmp
+    }
+}
+
+/** 4×1 Budget Pace Strip Widget */
+class LedgrBudgetPaceWidget : AppWidgetProvider() {
+    override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) {
+        val prefs = context.getSharedPreferences(LedgrWidgetPrefs.NAME, Context.MODE_PRIVATE)
+        val hidden = prefs.getBoolean("hidden", false)
+        val title = prefs.getString("paceTitle", "BUDGET PACE") ?: "BUDGET PACE"
+        val badge = if (hidden) "Hidden" else (prefs.getString("paceBadge", "On track") ?: "On track")
+        val pct = if (hidden) 0 else (prefs.getFloat("pacePct", 0f) * 100f).toInt().coerceIn(0, 100)
+        val status = prefs.getString("paceStatus", "on_track") ?: "on_track"
+        val col = when {
+            hidden -> Color.parseColor("#FF9C9CAD")
+            status == "over_budget" -> Color.parseColor("#FFFF5A72")
+            status == "fast" -> Color.parseColor("#FFFFB547")
+            else -> Color.parseColor("#FF00F0A8")
+        }
+
+        for (id in ids) {
+            val views = RemoteViews(context.packageName, R.layout.widget_budget_pace)
+            views.setTextViewText(R.id.wpace_title, title)
+            views.setTextViewText(R.id.wpace_badge, badge)
+            views.setTextColor(R.id.wpace_badge, col)
+            views.setProgressBar(R.id.wpace_bar, 100, pct, false)
+            views.setOnClickPendingIntent(R.id.wpace_root, LedgrWidgetUpdater.actionIntent(context, "open_insights", 902))
+            mgr.updateAppWidget(id, views)
+        }
+    }
+}
+
+/** 4×1 7-Day No-Spend Streak Dots Widget */
+class LedgrStreakWidget : AppWidgetProvider() {
+    override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) {
+        val prefs = context.getSharedPreferences(LedgrWidgetPrefs.NAME, Context.MODE_PRIVATE)
+        val hidden = prefs.getBoolean("hidden", false)
+        val streakDays = prefs.getInt("streakDays", 0)
+        val raw = prefs.getString("streakLevelsJson", "[]") ?: "[]"
+        val arr = try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
+        val bmp = renderDotsBitmap(arr, hidden)
+
+        for (id in ids) {
+            val views = RemoteViews(context.packageName, R.layout.widget_streak)
+            views.setTextViewText(R.id.wstr_label, if (hidden) "•••" else "${streakDays}d no-spend")
+            views.setImageViewBitmap(R.id.wstr_dots, bmp)
+            views.setOnClickPendingIntent(R.id.wstr_root, LedgrWidgetUpdater.actionIntent(context, "open_insights", 903))
+            mgr.updateAppWidget(id, views)
+        }
+    }
+
+    private fun renderDotsBitmap(arr: JSONArray, hidden: Boolean): Bitmap {
+        val w = 320
+        val h = 64
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val count = 7
+        val slot = w.toFloat() / count
+        for (i in 0 until count) {
+            val lvl = if (hidden) -1 else arr.optInt(i, 0)
+            val col = when (lvl) {
+                -1 -> Color.parseColor("#FF4A4A5A")
+                0 -> Color.parseColor("#FF00F0A8") // no-spend green!
+                1 -> Color.parseColor("#FF8374FF")
+                2 -> Color.parseColor("#FFFFB547")
+                else -> Color.parseColor("#FFFF5A72")
+            }
+            val cx = slot * i + slot / 2f
+            canvas.drawCircle(cx, h / 2f, 15f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col })
+        }
+        return bmp
     }
 }

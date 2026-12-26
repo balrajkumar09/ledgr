@@ -132,6 +132,45 @@
                 android:resource="@xml/widget_budgets_info" />
         </receiver>
 
+        <!-- Ledgr 30-Day Net Worth Sparkline Widget (4x2) -->
+        <receiver
+            android:name=".LedgrNetWorthSparkWidget"
+            android:exported="true"
+            android:label="Ledgr Net Worth Trend">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_nw_spark_info" />
+        </receiver>
+
+        <!-- Ledgr Budget Pace Widget (4x1) -->
+        <receiver
+            android:name=".LedgrBudgetPaceWidget"
+            android:exported="true"
+            android:label="Ledgr Budget Pace">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_budget_pace_info" />
+        </receiver>
+
+        <!-- Ledgr 7-Day No-Spend Streak Widget (4x1) -->
+        <receiver
+            android:name=".LedgrStreakWidget"
+            android:exported="true"
+            android:label="Ledgr 7d Streak">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_streak_info" />
+        </receiver>
+
         <!-- Scrollable RemoteViewsService backends for list widgets -->
         <service
             android:name=".LedgrCardsWidgetService"
