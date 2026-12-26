@@ -552,7 +552,7 @@ class _MoreScreenState extends State<MoreScreen> {
             const SizedBox(height: 20),
             Center(
               child: Text(
-                'LEDGR v1.15.0 · CLOUD SAF BACKUP',
+                'LEDGR v1.15.1 · CLOUD SAF BACKUP',
                 style: microLabel(p.textTertiary, size: 9.5, spacing: 1.5),
               ),
             ),

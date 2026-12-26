@@ -126,6 +126,13 @@ void main() {
       expect(restore, contains('PRAGMA integrity_check'));
       expect(restore, contains('rollback'));
       expect(restore, contains('BackupMutex.tryAcquire'));
+
+      final proguard = File('android/app/proguard-rules.pro').readAsStringSync();
+      final gradle = File('android/app/build.gradle.kts').readAsStringSync();
+      expect(proguard, contains('androidx.room.RoomDatabase'));
+      expect(proguard, contains('void <init>()'));
+      expect(proguard, contains('androidx.work.impl.WorkDatabase_Impl'));
+      expect(gradle, contains('proguard-rules.pro'));
     });
   });
 }
