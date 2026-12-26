@@ -1,0 +1,1674 @@
+import 'dart:io';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+import '../models/models.dart';
+import '../services/biometric_service.dart';
+import '../services/export_service.dart';
+import '../services/formatters.dart';
+import '../services/ledgr_full_excel_service.dart';
+import '../services/money_manager_excel_service.dart';
+import '../services/money_manager_sqlite_service.dart';
+import '../state/app_controller.dart';
+import '../theme/ledgr_theme.dart';
+import '../widgets/category_icon.dart';
+import '../widgets/confirm_delete.dart';
+import '../widgets/motion.dart';
+import 'bookmarks_screen.dart';
+import 'budgets_sheet.dart';
+import 'categories_screen.dart';
+import 'recurring_screen.dart';
+import 'tags_screen.dart';
+
+class MoreScreen extends StatefulWidget {
+  const MoreScreen({super.key, required this.ctrl});
+  final AppController ctrl;
+
+  @override
+  State<MoreScreen> createState() => _MoreScreenState();
+}
+
+class _MoreScreenState extends State<MoreScreen> {
+  String _bioHint = 'Supports Samsung Face Unlock & Fingerprint';
+
+  @override
+  void initState() {
+    super.initState();
+    BiometricService.instance.capabilitySummary().then((s) {
+      if (mounted) setState(() => _bioHint = s);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.p;
+    final ctrl = widget.ctrl;
+    final curr = kDefaultCurrencies.firstWhere(
+      (c) => c.code == ctrl.primaryCurrency,
+      orElse: () => kDefaultCurrencies.first,
+    );
+
+    return Scaffold(
+      backgroundColor: p.bg,
+      body: SafeArea(
+        bottom: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 128),
+          children: [
+            Text(
+              'More',
+              style: TextStyle(
+                color: p.textPrimary,
+                fontSize: 24,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.5,
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Brand / Theme Hero Card (with OLED Black!)
+            LedgrCard(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [p.heroStart, p.heroEnd],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(13),
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+                        ),
+                        child: const Icon(Icons.account_balance_wallet_rounded, color: Colors.white, size: 22),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Ledgr',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 19,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.4,
+                              ),
+                            ),
+                            Text(
+                              '${ctrl.transactions.length} entries · 100% offline SQLite',
+                              style: TextStyle(color: Colors.white.withValues(alpha: 0.65), fontSize: 12),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Text('THEME STYLE', style: microLabel(Colors.white.withValues(alpha: 0.52), size: 9.5)),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      _themeChip('Obsidian', AppThemeChoice.obsidian),
+                      const SizedBox(width: 6),
+                      _themeChip('OLED', AppThemeChoice.oled),
+                      const SizedBox(width: 6),
+                      _themeChip('Light', AppThemeChoice.alabaster),
+                      const SizedBox(width: 6),
+                      _themeChip('System', AppThemeChoice.system),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 18),
+            Text('POWER TOOLS', style: microLabel(p.textSecondary)),
+            const SizedBox(height: 8),
+            LedgrCard(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(
+                children: [
+                  _tile(
+                    context,
+                    icon: Icons.repeat_rounded,
+                    color: p.accent,
+                    title: 'Repeat & Auto-Log',
+                    subtitle: '${ctrl.recurringRules.where((r) => r.isActive).length} active schedules',
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RecurringScreen(ctrl: ctrl))),
+                  ),
+                  _div(p),
+                  _tile(
+                    context,
+                    icon: Icons.bookmark_rounded,
+                    color: p.warning,
+                    title: 'Quick Templates',
+                    subtitle: '${ctrl.bookmarks.length} one-tap bookmarks',
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => BookmarksScreen(ctrl: ctrl))),
+                  ),
+                  _div(p),
+                  _tile(
+                    context,
+                    icon: Icons.category_rounded,
+                    color: p.income,
+                    title: 'Categories & Subcategories',
+                    subtitle: '${ctrl.categories.length} categories configured',
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CategoriesScreen(ctrl: ctrl))),
+                  ),
+                  _div(p),
+                  _tile(
+                    context,
+                    icon: Icons.sell_rounded,
+                    color: p.accent,
+                    title: 'Tags',
+                    subtitle: ctrl.allTags.isEmpty
+                        ? 'Create #tags to group spending across categories'
+                        : '${ctrl.allTags.length} ${ctrl.allTags.length == 1 ? 'tag' : 'tags'} · Create, rename, merge & filter',
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => TagsScreen(ctrl: ctrl))),
+                  ),
+                  _div(p),
+                  _tile(
+                    context,
+                    icon: Icons.account_balance_rounded,
+                    color: p.transfer,
+                    title: 'Custom Account Types',
+                    subtitle: ctrl.customAccountGroups.isEmpty
+                        ? 'Create Crypto, Gold, PPF, Business...'
+                        : '${ctrl.customAccountGroups.length} custom types',
+                    onTap: () => _manageCustomTypes(context),
+                  ),
+                  _div(p),
+                  _tile(
+                    context,
+                    icon: Icons.track_changes_rounded,
+                    color: p.expense,
+                    title: 'Add Monthly Budget',
+                    subtitle: '${ctrl.budgets.length} budgets active',
+                    onTap: () => showBudgetEditorSheet(context, ctrl: ctrl),
+                  ),
+                  _div(p),
+                  _tile(
+                    context,
+                    icon: Icons.widgets_rounded,
+                    color: p.accent,
+                    title: 'Home Screen Widgets',
+                    subtitle: '8 widgets · Cards, Accounts, Chart, Categories, Budgets',
+                    onTap: () => _showWidgetsGuide(context),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 18),
+            Text('PREFERENCES', style: microLabel(p.textSecondary)),
+            const SizedBox(height: 8),
+            LedgrCard(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(
+                children: [
+                  _tile(
+                    context,
+                    icon: Icons.swipe_rounded,
+                    color: p.accent,
+                    title: 'Swipe Gesture Mode',
+                    subtitle: ctrl.swipeMode.description,
+                    onTap: () => _pickSwipeMode(context),
+                  ),
+                  _div(p),
+                  _tile(
+                    context,
+                    icon: Icons.currency_rupee_rounded,
+                    color: p.income,
+                    title: 'Primary Currency',
+                    subtitle: '${curr.name} (${curr.symbol})',
+                    onTap: () => _pickCurrency(context),
+                  ),
+                  _div(p),
+                  _tile(
+                    context,
+                    icon: Icons.currency_exchange_rounded,
+                    color: p.warning,
+                    title: 'Custom Currencies & Rates',
+                    subtitle: ctrl.customCurrencies.isEmpty
+                        ? 'Add reward points (e.g. 4 PTS = ₹1) or custom FX'
+                        : '${ctrl.customCurrencies.length} custom units configured',
+                    onTap: () => _manageCustomCurrencies(context),
+                  ),
+                  _div(p),
+                  _tile(
+                    context,
+                    icon: Icons.calendar_month_rounded,
+                    color: p.accent,
+                    title: 'Month Start Day',
+                    subtitle: 'Salary / billing cycle starts on day ${ctrl.monthStartDay}',
+                    onTap: () => _pickStartDay(context),
+                  ),
+                  _div(p),
+                  _tile(
+                    context,
+                    icon: Icons.verified_rounded,
+                    color: p.income,
+                    title: 'Balance Verification Days',
+                    subtitle: 'Bank & wallet tick valid for ${ctrl.defaultVerifyValidDays}d (pill from day ${ctrl.defaultVerifyValidDays + 1})',
+                    onTap: () => _pickVerifyDays(context),
+                  ),
+                  _div(p),
+                  SwitchListTile(
+                    secondary: _iconBox(Icons.format_list_numbered_rounded, p.warning),
+                    title: Text('Indian Number Format', style: TextStyle(color: p.textPrimary, fontSize: 14, fontWeight: FontWeight.w600)),
+                    subtitle: Text(ctrl.indianGrouping ? '1,25,000' : '125,000', style: TextStyle(color: p.textTertiary, fontSize: 11.5)),
+                    value: ctrl.indianGrouping,
+                    activeThumbColor: p.accent,
+                    onChanged: ctrl.setIndianGrouping,
+                  ),
+                  _div(p),
+                  SwitchListTile(
+                    secondary: _iconBox(Icons.visibility_off_rounded, p.textSecondary),
+                    title: Text('Privacy Mode', style: TextStyle(color: p.textPrimary, fontSize: 14, fontWeight: FontWeight.w600)),
+                    subtitle: Text('Mask amounts across app & widgets', style: TextStyle(color: p.textTertiary, fontSize: 11.5)),
+                    value: ctrl.hideBalances,
+                    activeThumbColor: p.accent,
+                    onChanged: (_) => ctrl.toggleHideBalances(),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 18),
+            Text('SECURITY', style: microLabel(p.textSecondary)),
+            const SizedBox(height: 8),
+            LedgrCard(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(
+                children: [
+                  SwitchListTile(
+                    secondary: _iconBox(Icons.fingerprint_rounded, ctrl.biometricEnabled ? p.income : p.textSecondary),
+                    title: Text('Biometric Lock', style: TextStyle(color: p.textPrimary, fontSize: 14, fontWeight: FontWeight.w600)),
+                    subtitle: Text(_bioHint, style: TextStyle(color: p.textTertiary, fontSize: 11.5)),
+                    value: ctrl.biometricEnabled,
+                    activeThumbColor: p.income,
+                    onChanged: (next) async {
+                      if (next) {
+                        final res = await BiometricService.instance.authenticate(
+                          reason: 'Verify Face Unlock or Fingerprint to enable lock',
+                        );
+                        if (!res.success) {
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(res.error ?? 'Biometric verification failed')),
+                          );
+                          return;
+                        }
+                      }
+                      await ctrl.setBiometricEnabled(next);
+                    },
+                  ),
+                  if (ctrl.biometricEnabled) ...[
+                    _div(p),
+                    _tile(
+                      context,
+                      icon: Icons.lock_rounded,
+                      color: p.accent,
+                      title: 'Lock App Now',
+                      subtitle: 'Test Samsung Face Unlock / Fingerprint prompt',
+                      onTap: ctrl.lockApp,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 18),
+            Text('SQLITE BACKUP & RESTORE (RECOMMENDED)', style: microLabel(p.textSecondary)),
+            const SizedBox(height: 8),
+            LedgrCard(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(
+                children: [
+                  _tile(
+                    context,
+                    icon: Icons.storage_rounded,
+                    color: p.accent,
+                    title: 'Export Full Backup (.db)',
+                    subtitle: 'Lossless SQLite · Optional media attachments zip',
+                    onTap: () => _exportFullBackupFlow(context, isSqlite: true),
+                  ),
+                  _div(p),
+                  _tile(
+                    context,
+                    icon: Icons.dataset_rounded,
+                    color: p.income,
+                    title: 'Export for Money Manager (.sqlite)',
+                    subtitle: 'Realbyte schema v19 with opening balances, transfers & fees',
+                    onTap: () async {
+                      ctrl.suppressNextAutoLock = true;
+                      try {
+                        await ExportService.shareMoneyManagerSqlite(
+                          accounts: ctrl.accounts,
+                          customAccountGroups: ctrl.customAccountGroups,
+                          accountGroupOrder: ctrl.accountGroupOrder,
+                          categories: ctrl.categories,
+                          transactions: ctrl.transactions,
+                          budgets: ctrl.budgets,
+                          recurringRules: ctrl.recurringRules,
+                          bookmarks: ctrl.bookmarks,
+                          quickNotes: ctrl.quickNotes,
+                          customCurrencies: ctrl.customCurrencies,
+                          primaryCurrency: ctrl.primaryCurrency,
+                          monthStartDay: ctrl.monthStartDay,
+                        );
+                      } catch (e) {
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Money Manager SQLite export failed: $e')));
+                      }
+                    },
+                  ),
+                  _div(p),
+                  _tile(
+                    context,
+                    icon: Icons.settings_backup_restore_rounded,
+                    color: p.warning,
+                    title: 'Import Full Backup (.db / .sqlite / .zip)',
+                    subtitle: 'Restore 100% of Ledgr data, settings & optional media',
+                    onTap: () => _importFullSqliteFlow(context),
+                  ),
+                  _div(p),
+                  _tile(
+                    context,
+                    icon: Icons.download_for_offline_rounded,
+                    color: p.transfer,
+                    title: 'Import from Money Manager (.sqlite)',
+                    subtitle: 'Exact types, starting balances, fees, tags & budgets (keeps Ledgr extras)',
+                    onTap: () => _importMoneyManagerSqliteFlow(context),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 18),
+            Text('EXCEL BACKUP & RESTORE (.XLSX)', style: microLabel(p.textSecondary)),
+            const SizedBox(height: 8),
+            LedgrCard(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(
+                children: [
+                  _tile(
+                    context,
+                    icon: Icons.cloud_upload_rounded,
+                    color: p.accent,
+                    title: 'Export Full Backup (.xlsx)',
+                    subtitle: 'All accounts, budgets, rules & settings · Optional media zip',
+                    onTap: () => _exportFullBackupFlow(context, isSqlite: false),
+                  ),
+                  _div(p),
+                  _tile(
+                    context,
+                    icon: Icons.grid_on_rounded,
+                    color: p.income,
+                    title: 'Export for Money Manager (.xlsx)',
+                    subtitle: 'Exact 12-column template ready for Money Manager import',
+                    onTap: () async {
+                      ctrl.suppressNextAutoLock = true;
+                      try {
+                        await ExportService.shareMoneyManagerExcel(
+                          transactions: ctrl.transactions,
+                          accountMap: ctrl.accountMap,
+                          categoryMap: ctrl.categoryMap,
+                          currencyCode: ctrl.primaryCurrency,
+                        );
+                      } catch (e) {
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Money Manager export failed: $e')));
+                      }
+                    },
+                  ),
+                  _div(p),
+                  _tile(
+                    context,
+                    icon: Icons.restore_rounded,
+                    color: p.warning,
+                    title: 'Import Full Backup (.xlsx / .json / .zip)',
+                    subtitle: 'Restore everything + optional media from a Ledgr backup',
+                    onTap: () => _importFullBackupFlow(context),
+                  ),
+                  _div(p),
+                  _tile(
+                    context,
+                    icon: Icons.upload_file_rounded,
+                    color: p.transfer,
+                    title: 'Import from Money Manager (.xlsx)',
+                    subtitle: 'Auto-infers accounts, balances & categories',
+                    onTap: () => _importExcelFlow(context),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 18),
+            Text('WORKSPACE', style: microLabel(p.textSecondary)),
+            const SizedBox(height: 8),
+            LedgrCard(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(
+                children: [
+                  _tile(
+                    context,
+                    icon: Icons.auto_awesome_rounded,
+                    color: p.accent,
+                    title: 'Reload Sample Data',
+                    subtitle: 'Populate 3 months of demo entries',
+                    onTap: () async {
+                      await ctrl.loadSampleWorkspace();
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Sample workspace restored')));
+                    },
+                  ),
+                  _div(p),
+                  _tile(
+                    context,
+                    icon: Icons.cleaning_services_rounded,
+                    color: p.expense,
+                    title: 'Clear All & Start Fresh',
+                    subtitle: 'Keep default categories, reset balances to 0',
+                    onTap: () async {
+                      final ok = await confirmDelete(
+                        context,
+                        title: 'Clear all data?',
+                        message: 'Deletes all transactions, budgets, recurring rules, and notes so you can start at zero.',
+                        confirmLabel: 'Clear Data',
+                      );
+                      if (ok) {
+                        await ctrl.clearToFreshWorkspace();
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Fresh workspace ready!')));
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            Center(
+              child: Text(
+                'LEDGR v1.13.0 · TAGS & SQLITE EXPORT FIX',
+                style: microLabel(p.textTertiary, size: 9.5, spacing: 1.5),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _themeChip(String label, AppThemeChoice choice) {
+    final active = widget.ctrl.themeChoice == choice;
+    return Expanded(
+      child: BouncyTap(
+        onTap: () => widget.ctrl.setThemeChoice(choice),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          decoration: BoxDecoration(
+            color: active ? Colors.white : Colors.white.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: active ? Colors.white : Colors.white.withValues(alpha: 0.14)),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: TextStyle(
+              color: active ? const Color(0xFF101223) : Colors.white.withValues(alpha: 0.8),
+              fontSize: 11.2,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _iconBox(IconData icon, Color color) {
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(11),
+      ),
+      child: Icon(icon, color: color, size: 19),
+    );
+  }
+
+  Widget _tile(
+    BuildContext context, {
+    required IconData icon,
+    required Color color,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    final p = context.p;
+    return ListTile(
+      leading: _iconBox(icon, color),
+      title: Text(title, style: TextStyle(color: p.textPrimary, fontSize: 14, fontWeight: FontWeight.w600)),
+      subtitle: Text(subtitle, style: TextStyle(color: p.textTertiary, fontSize: 11.5)),
+      trailing: Icon(Icons.chevron_right_rounded, color: p.textTertiary, size: 20),
+      onTap: onTap,
+    );
+  }
+
+  Widget _div(LedgrPalette p) => Divider(height: 1, indent: 66, endIndent: 16, color: p.border);
+
+  void _pickSwipeMode(BuildContext context) {
+    final p = context.p;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: p.surface,
+      builder: (_) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('SWIPE GESTURE MODE', style: microLabel(p.textSecondary)),
+              const SizedBox(height: 12),
+              ...SwipeMode.values.map((m) {
+                final active = widget.ctrl.swipeMode == m;
+                return ListTile(
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  tileColor: active ? p.accent.withValues(alpha: 0.12) : null,
+                  leading: Icon(
+                    m == SwipeMode.monthSwitch ? Icons.swap_horiz_rounded : Icons.swipe_left_rounded,
+                    color: active ? p.accent : p.textSecondary,
+                  ),
+                  title: Text(m.label, style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700)),
+                  subtitle: Text(m.description, style: TextStyle(color: p.textSecondary, fontSize: 12)),
+                  trailing: active ? Icon(Icons.check_circle_rounded, color: p.accent) : null,
+                  onTap: () {
+                    widget.ctrl.setSwipeMode(m);
+                    Navigator.pop(context);
+                  },
+                );
+              }),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _manageCustomTypes(BuildContext context) {
+    final p = context.p;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: p.surface,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('CUSTOM ACCOUNT TYPES', style: microLabel(p.textSecondary)),
+                    TextButton.icon(
+                      onPressed: () async {
+                        final nameCtrl = TextEditingController();
+                        bool isLiab = false;
+                        final created = await showDialog<CustomAccountGroup>(
+                          context: ctx,
+                          builder: (dCtx) => StatefulBuilder(
+                            builder: (dCtx, setD) => AlertDialog(
+                              title: Text('New Account Type', style: TextStyle(color: p.textPrimary)),
+                              content: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  TextField(
+                                    controller: nameCtrl,
+                                    autofocus: true,
+                                    style: TextStyle(color: p.textPrimary),
+                                    decoration: const InputDecoration(labelText: 'Name (e.g. Crypto, Gold, PPF)'),
+                                  ),
+                                  SwitchListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    title: Text('Liability type', style: TextStyle(color: p.textPrimary, fontSize: 13.5)),
+                                    value: isLiab,
+                                    onChanged: (v) => setD(() => isLiab = v),
+                                  ),
+                                ],
+                              ),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.pop(dCtx), child: const Text('Cancel')),
+                                FilledButton(
+                                  onPressed: () {
+                                    if (nameCtrl.text.trim().isEmpty) return;
+                                    Navigator.pop(
+                                      dCtx,
+                                      CustomAccountGroup(
+                                        id: generateId('cg'),
+                                        name: nameCtrl.text.trim(),
+                                        iconName: 'wallet',
+                                        isLiability: isLiab,
+                                      ),
+                                    );
+                                  },
+                                  child: const Text('Create'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                        if (created != null) {
+                          await widget.ctrl.saveCustomAccountGroup(created);
+                          setS(() {});
+                        }
+                      },
+                      icon: Icon(Icons.add_rounded, size: 17, color: p.accent),
+                      label: Text('New', style: TextStyle(color: p.accent, fontWeight: FontWeight.w700)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (widget.ctrl.customAccountGroups.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: Center(
+                      child: Text('No custom types yet.', style: TextStyle(color: p.textSecondary)),
+                    ),
+                  )
+                else
+                  ...widget.ctrl.customAccountGroups.map((cg) => ListTile(
+                        leading: CategoryBadge(iconName: cg.iconName, color: cg.isLiability ? p.expense : p.income, size: 36, radius: 10),
+                        title: Text(cg.name, style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600)),
+                        subtitle: Text(cg.isLiability ? 'Liability' : 'Asset', style: TextStyle(color: p.textTertiary, fontSize: 11.5)),
+                        trailing: IconButton(
+                          icon: Icon(Icons.delete_outline_rounded, color: p.expense),
+                          onPressed: () async {
+                            final ok = await confirmDelete(
+                              ctx,
+                              title: 'Delete "${cg.name}"?',
+                              message: 'Accounts under this type will move safely to Other.',
+                            );
+                            if (ok) {
+                              await widget.ctrl.deleteCustomAccountGroup(cg.id);
+                              setS(() {});
+                            }
+                          },
+                        ),
+                      )),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showWidgetsGuide(BuildContext context) {
+    final p = context.p;
+    final ctrl = widget.ctrl;
+    final availableGroups = ctrl.accountGroupOrder
+        .where((k) => ctrl.accounts.any((a) => a.groupKey == k))
+        .toList();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: p.surface,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 22),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('HOME SCREEN WIDGETS (8)', style: microLabel(p.accent, size: 9.5)),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Long-press your Samsung home screen → tap Widgets → scroll to Ledgr. '
+                    'Turning on Privacy Mode masks every number across all 8 widgets.',
+                    style: TextStyle(color: p.textSecondary, fontSize: 12.6, height: 1.42),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    '• Balance Overview (4×2) — Net worth, income, expense, budget & quick add\n'
+                    '• Quick Add Bar (4×1) — One-tap + Expense, + Income, + Transfer & Stats\n'
+                    '• Compact Balance Pill (2×1) — Mini net worth + today spend\n'
+                    '• Credit Cards (4×2) — Separate Billed & Unbilled totals + card list\n'
+                    '• Account Group (4×2) — Live balances for any account type below\n'
+                    '• 14-Day Activity Chart (4×2) — Green/red sparkbar chart\n'
+                    '• Top Categories (4×2) — This month\'s top spending bars\n'
+                    '• Budgets Tracker (4×2) — Progress bars with alert colors',
+                    style: TextStyle(color: p.textPrimary, fontSize: 12.3, height: 1.55),
+                  ),
+                  if (availableGroups.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    Text('ACCOUNT GROUP WIDGET DISPLAYS', style: microLabel(p.textTertiary, size: 9)),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: availableGroups.map((k) {
+                        final active = ctrl.widgetAccountGroupKey == k;
+                        return ChoiceChip(
+                          label: Text(ctrl.groupShortLabel(k)),
+                          selected: active,
+                          selectedColor: p.accent.withValues(alpha: 0.2),
+                          backgroundColor: p.surfaceElevated,
+                          side: BorderSide(color: active ? p.accent : p.border),
+                          labelStyle: TextStyle(
+                            color: active ? p.accent : p.textSecondary,
+                            fontSize: 11.8,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          onSelected: (_) async {
+                            await ctrl.setWidgetAccountGroupKey(k);
+                            setS(() {});
+                          },
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: p.accent,
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                      ),
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Done', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _pickCurrency(BuildContext context) {
+    final p = context.p;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: p.surface,
+      builder: (_) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          children: kDefaultCurrencies.map((c) {
+            return ListTile(
+              leading: CircleAvatar(
+                backgroundColor: p.surfaceElevated,
+                child: Text(c.symbol, style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700)),
+              ),
+              title: Text(c.name, style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600)),
+              subtitle: Text(c.code, style: TextStyle(color: p.textTertiary, fontSize: 11.5)),
+              trailing: widget.ctrl.primaryCurrency == c.code ? Icon(Icons.check_circle_rounded, color: p.accent) : null,
+              onTap: () {
+                widget.ctrl.setPrimaryCurrency(c.code);
+                Navigator.pop(context);
+              },
+            );
+          }).toList(),
+        ),
+      ),
+    );
+  }
+
+  void _pickVerifyDays(BuildContext context) {
+    final p = context.p;
+    final customCtrl = TextEditingController(text: widget.ctrl.defaultVerifyValidDays.toString());
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: p.surface,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('BALANCE VERIFICATION VALIDITY', style: microLabel(p.textSecondary)),
+              const SizedBox(height: 6),
+              Text(
+                'For Bank & Wallet accounts: a green verified tick stays valid for this many days. '
+                'Starting the next day, a pill shows "Verified Xd ago". You can also override this per account.',
+                style: TextStyle(color: p.textTertiary, fontSize: 12, height: 1.4),
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [3, 6, 7, 14, 30].map((d) {
+                  final active = d == widget.ctrl.defaultVerifyValidDays;
+                  return ChoiceChip(
+                    label: Text('$d days'),
+                    selected: active,
+                    selectedColor: p.income.withValues(alpha: 0.2),
+                    backgroundColor: p.surfaceElevated,
+                    labelStyle: TextStyle(
+                      color: active ? p.income : p.textPrimary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    side: BorderSide(color: active ? p.income : p.border),
+                    onSelected: (_) {
+                      widget.ctrl.setDefaultVerifyValidDays(d);
+                      Navigator.pop(ctx);
+                    },
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: customCtrl,
+                      keyboardType: TextInputType.number,
+                      style: TextStyle(color: p.textPrimary),
+                      decoration: InputDecoration(
+                        labelText: 'Custom days (1–365)',
+                        filled: true,
+                        fillColor: p.surfaceElevated,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: p.accent,
+                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onPressed: () {
+                      final val = int.tryParse(customCtrl.text.trim());
+                      if (val == null || val < 1) return;
+                      widget.ctrl.setDefaultVerifyValidDays(val.clamp(1, 365));
+                      Navigator.pop(ctx);
+                    },
+                    child: const Text('Save', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _pickStartDay(BuildContext context) {
+    final p = context.p;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: p.surface,
+      builder: (_) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('FINANCIAL MONTH START DAY', style: microLabel(p.textSecondary)),
+              const SizedBox(height: 6),
+              Text('Match your salary credit date (e.g. 1st, 5th, or 25th).', style: TextStyle(color: p.textTertiary, fontSize: 12)),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: List.generate(28, (i) {
+                  final d = i + 1;
+                  final active = d == widget.ctrl.monthStartDay;
+                  return ChoiceChip(
+                    label: Text('$d'),
+                    selected: active,
+                    selectedColor: p.accent.withValues(alpha: 0.22),
+                    backgroundColor: p.surfaceElevated,
+                    labelStyle: TextStyle(color: active ? p.accent : p.textPrimary, fontWeight: FontWeight.w700),
+                    side: BorderSide(color: active ? p.accent : p.border),
+                    onSelected: (_) {
+                      widget.ctrl.setMonthStartDay(d);
+                      Navigator.pop(context);
+                    },
+                  );
+                }),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _exportFullBackupFlow(BuildContext context, {required bool isSqlite}) async {
+    final p = context.p;
+    final ctrl = widget.ctrl;
+    final media = ExportService.countLocalReceipts(ctrl.transactions);
+    final sizeMb = media.bytes / (1024 * 1024);
+    final mediaLabel = media.count == 0
+        ? 'No local receipt attachments found'
+        : '${media.count} ${media.count == 1 ? 'file' : 'files'} (${sizeMb >= 0.1 ? '${sizeMb.toStringAsFixed(1)} MB' : '${(media.bytes / 1024).toStringAsFixed(0)} KB'})';
+
+    bool includeMedia = false; // Default: NOT included
+    final proceed = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: p.surface,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isSqlite ? 'Export Full Backup (.db)' : 'Export Full Backup (.xlsx)',
+                  style: TextStyle(color: p.textPrimary, fontSize: 17, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Exports all accounts, transactions, categories, budgets, recurring rules, bookmarks, notes, custom types, custom currencies, and settings.',
+                  style: TextStyle(color: p.textSecondary, fontSize: 12.2, height: 1.4),
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  decoration: BoxDecoration(
+                    color: p.surfaceElevated,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: includeMedia ? p.accent : p.border),
+                  ),
+                  child: SwitchListTile(
+                    value: includeMedia,
+                    activeTrackColor: p.accent,
+                    onChanged: media.count == 0 ? null : (v) => setS(() => includeMedia = v),
+                    title: Text(
+                      'Include media attachments',
+                      style: TextStyle(color: p.textPrimary, fontSize: 13.5, fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text(
+                      includeMedia
+                          ? '$mediaLabel · Bundled inside a .zip archive'
+                          : '$mediaLabel · Excluded by default (smaller file)',
+                      style: TextStyle(color: p.textSecondary, fontSize: 11.2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: const Text('Cancel'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(backgroundColor: p.accent),
+                        onPressed: () => Navigator.pop(ctx, true),
+                        icon: const Icon(Icons.upload_rounded, color: Colors.white, size: 18),
+                        label: Text(
+                          includeMedia ? 'Export .zip' : (isSqlite ? 'Export .db' : 'Export .xlsx'),
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (proceed != true || !context.mounted) return;
+
+    ctrl.suppressNextAutoLock = true;
+    try {
+      if (isSqlite) {
+        await ExportService.shareFullBackupSqlite(
+          settings: ctrl.buildFullBackupSettings(),
+          txCount: ctrl.transactions.length,
+          transactions: ctrl.transactions,
+          includeMedia: includeMedia,
+        );
+      } else {
+        await ExportService.shareFullBackupExcel(
+          ctrl.buildFullBackupData(),
+          includeMedia: includeMedia,
+        );
+      }
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Full backup export failed: $e')),
+      );
+    }
+  }
+
+  Future<void> _importFullSqliteFlow(BuildContext context) async {
+    final p = context.p;
+    final ctrl = widget.ctrl;
+    ctrl.suppressNextAutoLock = true;
+
+    ({String tempPath, Map<String, String> receiptPathMap})? bundle;
+    try {
+      bundle = await ExportService.pickLedgrSqliteBackupBundle();
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not open SQLite backup: $e')),
+      );
+      return;
+    }
+    if (bundle == null || !context.mounted) return;
+    final pickedPath = bundle.tempPath;
+    final mediaMap = bundle.receiptPathMap;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Restore Full SQLite Backup?', style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w800, fontSize: 17)),
+        content: Text(
+          mediaMap.isNotEmpty
+              ? 'Replaces all current data & settings with this backup and restores ${mediaMap.length} media attachment${mediaMap.length == 1 ? '' : 's'}.'
+              : 'Replaces all current accounts, categories, transactions, budgets, recurring rules, notes, bookmarks, custom types, custom currencies, and preferences with this Ledgr SQLite (.db) backup.',
+          style: TextStyle(color: p.textSecondary, fontSize: 12.8, height: 1.42),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: p.accent),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Restore All', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) {
+      try {
+        await File(pickedPath).delete();
+      } catch (_) {}
+      return;
+    }
+
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AlertDialog(
+        content: Row(
+          children: [
+            CircularProgressIndicator(color: p.accent),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Text(
+                'Restoring SQLite database...',
+                style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    try {
+      final restored = await ctrl.importFullSqliteBackup(pickedPath, receiptPathMap: mediaMap);
+      if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Restored ${restored.transactions.length} entries, ${restored.accounts.length} accounts & ${restored.settings.length} settings${mediaMap.isNotEmpty ? ' + ${mediaMap.length} media' : ''}!',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('SQLite restore failed: $e')));
+    } finally {
+      try {
+        await File(pickedPath).delete();
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _importMoneyManagerSqliteFlow(BuildContext context) async {
+    final p = context.p;
+    final ctrl = widget.ctrl;
+    ctrl.suppressNextAutoLock = true;
+
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AlertDialog(
+        content: Row(
+          children: [
+            CircularProgressIndicator(color: p.accent),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Text(
+                'Opening file picker & parsing SQLite...',
+                style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    MoneyManagerSqliteData? parsed;
+    try {
+      parsed = await ExportService.pickAndParseMoneyManagerSqlite();
+    } catch (e) {
+      if (context.mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not read Money Manager SQLite: $e')),
+        );
+      }
+      return;
+    }
+    if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
+    if (parsed == null || !context.mounted) return;
+
+    final st = parsed.stats;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Import Money Manager SQLite', style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w800, fontSize: 17)),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Smart non-destructive merge: keeps your Ledgr logos, card skins, icons, subcategory icons, budget thresholds, receipts, OLED theme & biometric lock intact.',
+                style: TextStyle(color: p.textSecondary, fontSize: 12.2, height: 1.4),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: p.surfaceElevated,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: p.border),
+                ),
+                child: Column(
+                  children: [
+                    _importStatRow(p, 'Account Groups', '${st.groupsCount}'),
+                    _importStatRow(p, 'Accounts (disabled / excl.)', '${st.accountsCount} (${st.disabledAccountsCount} / ${st.excludedAccountsCount})'),
+                    _importStatRow(p, 'Categories / Subcategories', '${st.categoriesCount} / ${st.subcategoriesCount}'),
+                    _importStatRow(p, 'Transactions', '${st.transactionsCount}'),
+                    _importStatRow(p, 'Paired Transfers (merged fees)', '${st.transfersCount} (${st.feesMergedCount})'),
+                    _importStatRow(p, 'Starting Balance Adj.', '${st.openingAdjustmentsCount}'),
+                    _importStatRow(p, 'Budgets', '${st.budgetsCount}'),
+                    _importStatRow(p, 'Recurring Rules', '${st.recurringCount}'),
+                    _importStatRow(p, 'Daily Notes / Memos', '${st.notesCount}'),
+                    _importStatRow(p, 'Tags / Custom Currencies', '${st.tagsCount} / ${st.currenciesCount}'),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: p.accent),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Merge Import', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AlertDialog(
+        content: Row(
+          children: [
+            CircularProgressIndicator(color: p.accent),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Text(
+                'Importing ${st.transactionsCount} entries & ${st.accountsCount} accounts...',
+                style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    try {
+      final res = await ctrl.importMoneyManagerSqlite(parsed);
+      if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Imported: +${res.transactionsAdded} tx (${res.transactionsUpdated} updated), '
+            '${res.accountsAdded} new / ${res.accountsMerged} merged accounts, '
+            '${res.budgetsUpserted} budgets, ${res.notesUpserted} notes',
+          ),
+          duration: const Duration(seconds: 5),
+        ),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('SQLite import failed: $e')));
+    }
+  }
+
+  Future<void> _importFullBackupFlow(BuildContext context) async {
+    final p = context.p;
+    final ctrl = widget.ctrl;
+    ctrl.suppressNextAutoLock = true;
+
+    LedgrFullBackupData? data;
+    try {
+      data = await ExportService.pickAndParseFullBackup();
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not read backup file: $e')),
+      );
+      return;
+    }
+    if (data == null || !context.mounted) return;
+    final backup = data;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Restore Full Backup', style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w800, fontSize: 17)),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'This replaces all current data & settings with everything saved in this Ledgr backup.',
+                style: TextStyle(color: p.textSecondary, fontSize: 12.5, height: 1.4),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: p.surfaceElevated,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: p.border),
+                ),
+                child: Column(
+                  children: [
+                    _importStatRow(p, 'Transactions', '${backup.transactions.length}'),
+                    _importStatRow(p, 'Accounts (incl. disabled)', '${backup.accounts.length}'),
+                    _importStatRow(p, 'Categories', '${backup.categories.length}'),
+                    _importStatRow(p, 'Budgets', '${backup.budgets.length}'),
+                    _importStatRow(p, 'Recurring Rules', '${backup.recurringRules.length}'),
+                    _importStatRow(p, 'Bookmarks', '${backup.bookmarks.length}'),
+                    _importStatRow(p, 'Notes', '${backup.quickNotes.length}'),
+                    if (backup.customAccountGroups.isNotEmpty)
+                      _importStatRow(p, 'Custom Types', '${backup.customAccountGroups.length}'),
+                    if (backup.settings.isNotEmpty)
+                      _importStatRow(p, 'Settings Included', '${backup.settings.length}'),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: p.accent),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Restore All', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AlertDialog(
+        content: Row(
+          children: [
+            CircularProgressIndicator(color: p.accent),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Text(
+                'Restoring ${backup.transactions.length} entries...',
+                style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    try {
+      await ctrl.importFullBackup(backup);
+      if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Restored ${backup.transactions.length} entries, ${backup.accounts.length} accounts & ${backup.budgets.length} budgets',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Restore failed: $e')));
+    }
+  }
+
+  Future<void> _importExcelFlow(BuildContext context) async {
+    final p = context.p;
+    final ctrl = widget.ctrl;
+    ctrl.suppressNextAutoLock = true;
+
+    MoneyManagerImportResult? parsed;
+    try {
+      parsed = await ExportService.pickAndParseMoneyManagerExcel();
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not read Excel file: $e')),
+      );
+      return;
+    }
+    if (parsed == null || !context.mounted) return;
+
+    final df = DateFormat('dd MMM yyyy');
+    final dateSpan = (parsed.earliestDate != null && parsed.latestDate != null)
+        ? '${df.format(parsed.earliestDate!)} – ${df.format(parsed.latestDate!)}'
+        : '—';
+
+    final action = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Import Money Manager Excel', style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w800, fontSize: 17)),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Parsed cleanly from single worksheet. Accounts, balances, categories & subcategories were inferred automatically.',
+                style: TextStyle(color: p.textSecondary, fontSize: 12.5, height: 1.4),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: p.surfaceElevated,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: p.border),
+                ),
+                child: Column(
+                  children: [
+                    _importStatRow(p, 'Transactions', '${parsed!.transactions.length}'),
+                    _importStatRow(p, 'Expense / Income / Transfer', '${parsed.expenseCount} / ${parsed.incomeCount} / ${parsed.transferCount}'),
+                    _importStatRow(p, 'Inferred Accounts', '${parsed.accounts.length}'),
+                    _importStatRow(p, 'Inferred Categories', '${parsed.categories.length}'),
+                    _importStatRow(p, 'Date Range', dateSpan),
+                    _importStatRow(p, 'Currency', parsed.currencyCode),
+                    if (parsed.skippedRows > 0) _importStatRow(p, 'Skipped Rows', '${parsed.skippedRows}'),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                '• Replace All: Replaces accounts, categories & transactions (clears budgets/rules/bookmarks; keeps Quick Notes).\n'
+                '• Merge: Keeps existing data and adds non-duplicate entries.',
+                style: TextStyle(color: p.textTertiary, fontSize: 11.2, height: 1.4),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          OutlinedButton(
+            onPressed: () => Navigator.pop(ctx, 'merge'),
+            child: Text('Merge', style: TextStyle(color: p.accent, fontWeight: FontWeight.w700)),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: p.income),
+            onPressed: () => Navigator.pop(ctx, 'replace'),
+            child: const Text('Replace All', style: TextStyle(color: Color(0xFF0A0F14), fontWeight: FontWeight.w800)),
+          ),
+        ],
+      ),
+    );
+    if (action == null || !context.mounted) return;
+
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AlertDialog(
+        content: Row(
+          children: [
+            CircularProgressIndicator(color: p.accent),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Text(
+                'Importing ${parsed!.transactions.length} entries...',
+                style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    try {
+      String msg;
+      if (action == 'replace') {
+        await ctrl.importExcelReplace(parsed);
+        msg = 'Imported ${parsed.transactions.length} entries · ${parsed.accounts.length} accounts · ${parsed.categories.length} categories';
+      } else {
+        final s = await ctrl.importExcelMerge(parsed);
+        msg = 'Merged ${s.transactionsAdded} new entries (${s.duplicatesSkipped} duplicates skipped, ${s.accountsAdded} new accounts)';
+      }
+      if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } catch (e) {
+      if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Import failed: $e')));
+    }
+  }
+
+  Widget _importStatRow(LedgrPalette p, String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2.5),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: TextStyle(color: p.textSecondary, fontSize: 11.8)),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: TextStyle(color: p.textPrimary, fontSize: 11.8, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _manageCustomCurrencies(BuildContext context) {
+    final p = context.p;
+    final ctrl = widget.ctrl;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: p.surface,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text('CUSTOM CURRENCIES & RATES', style: microLabel(p.textSecondary)),
+                    const Spacer(),
+                    TextButton.icon(
+                      onPressed: () async {
+                        final codeCtrl = TextEditingController();
+                        final symCtrl = TextEditingController();
+                        final nameCtrl = TextEditingController();
+                        final rateCtrl = TextEditingController(text: '0.25');
+                        final created = await showDialog<CustomCurrency>(
+                          context: ctx,
+                          builder: (dCtx) => AlertDialog(
+                            backgroundColor: p.surface,
+                            title: Text('Add Currency / Points', style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700)),
+                            content: SingleChildScrollView(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  TextField(
+                                    controller: codeCtrl,
+                                    textCapitalization: TextCapitalization.characters,
+                                    style: TextStyle(color: p.textPrimary),
+                                    decoration: const InputDecoration(labelText: 'Code (e.g. PTS, USD, EUR)'),
+                                  ),
+                                  TextField(
+                                    controller: symCtrl,
+                                    style: TextStyle(color: p.textPrimary),
+                                    decoration: const InputDecoration(labelText: 'Symbol (e.g. pts, \$)'),
+                                  ),
+                                  TextField(
+                                    controller: nameCtrl,
+                                    style: TextStyle(color: p.textPrimary),
+                                    decoration: const InputDecoration(labelText: 'Name (e.g. Reward Points)'),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  TextField(
+                                    controller: rateCtrl,
+                                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                    style: TextStyle(color: p.textPrimary),
+                                    decoration: InputDecoration(
+                                      labelText: '1 unit = ? ${ctrl.primaryCurrency}',
+                                      helperText: 'Example: 4 PTS = ₹1 → enter 0.25',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(dCtx), child: const Text('Cancel')),
+                              FilledButton(
+                                style: FilledButton.styleFrom(backgroundColor: p.accent),
+                                onPressed: () {
+                                  final code = codeCtrl.text.trim().toUpperCase();
+                                  final rate = double.tryParse(rateCtrl.text.trim());
+                                  if (code.isEmpty || rate == null || rate <= 0) return;
+                                  Navigator.pop(
+                                    dCtx,
+                                    CustomCurrency(
+                                      code: code,
+                                      symbol: symCtrl.text.trim().isEmpty ? code : symCtrl.text.trim(),
+                                      name: nameCtrl.text.trim().isEmpty ? code : nameCtrl.text.trim(),
+                                      rateToPrimary: rate,
+                                    ),
+                                  );
+                                },
+                                child: const Text('Save', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (created != null) {
+                          await ctrl.saveCustomCurrency(created);
+                          setS(() {});
+                        }
+                      },
+                      icon: Icon(Icons.add_rounded, size: 17, color: p.accent),
+                      label: Text('Add', style: TextStyle(color: p.accent, fontWeight: FontWeight.w700)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'All entries convert automatically into ${ctrl.primaryCurrency} for net worth, balances & charts.',
+                  style: TextStyle(color: p.textTertiary, fontSize: 11.5),
+                ),
+                const SizedBox(height: 10),
+                if (ctrl.customCurrencies.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 18),
+                    child: Center(
+                      child: Text(
+                        'No custom currencies yet.\nTap + Add to create Reward Points (PTS), Crypto, etc.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: p.textSecondary, fontSize: 12.5, height: 1.45),
+                      ),
+                    ),
+                  )
+                else
+                  ...ctrl.customCurrencies.map((cc) => ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: CircleAvatar(
+                          backgroundColor: p.warning.withValues(alpha: 0.16),
+                          child: Text(
+                            cc.symbol.length > 3 ? cc.symbol.substring(0, 3) : cc.symbol,
+                            style: TextStyle(color: p.warning, fontWeight: FontWeight.w800, fontSize: 11),
+                          ),
+                        ),
+                        title: Text('${cc.name} (${cc.code})', style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700, fontSize: 13.5)),
+                        subtitle: Text(
+                          '1 ${cc.code} = ${cc.rateToPrimary} ${ctrl.primaryCurrency}  (${(1 / cc.rateToPrimary).toStringAsFixed(2)} ${cc.code} = 1 ${ctrl.primaryCurrency})',
+                          style: TextStyle(color: p.textTertiary, fontSize: 11),
+                        ),
+                        trailing: IconButton(
+                          icon: Icon(Icons.delete_outline_rounded, color: p.expense, size: 19),
+                          onPressed: () async {
+                            await ctrl.deleteCustomCurrency(cc.code);
+                            setS(() {});
+                          },
+                        ),
+                      )),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

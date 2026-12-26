@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sc_add_expense_short">Add Expense</string>
+    <string name="sc_add_expense_long">Add New Expense</string>
+    <string name="sc_add_income_short">Add Income</string>
+    <string name="sc_add_income_long">Add New Income</string>
+    <string name="sc_add_transfer_short">Transfer</string>
+    <string name="sc_add_transfer_long">Log Account Transfer</string>
+    <string name="sc_open_stats_short">Stats</string>
+    <string name="sc_open_stats_long">View Stats &amp; Budgets</string>
+</resources>

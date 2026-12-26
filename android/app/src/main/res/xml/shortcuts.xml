@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="add_expense"
+        android:enabled="true"
+        android:icon="@drawable/ic_sc_expense"
+        android:shortcutShortLabel="@string/sc_add_expense_short"
+        android:shortcutLongLabel="@string/sc_add_expense_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.ledgr.ledgr"
+            android:targetClass="app.ledgr.ledgr.MainActivity">
+            <extra android:name="ledgr_action" android:value="add_expense" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="add_income"
+        android:enabled="true"
+        android:icon="@drawable/ic_sc_income"
+        android:shortcutShortLabel="@string/sc_add_income_short"
+        android:shortcutLongLabel="@string/sc_add_income_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.ledgr.ledgr"
+            android:targetClass="app.ledgr.ledgr.MainActivity">
+            <extra android:name="ledgr_action" android:value="add_income" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="add_transfer"
+        android:enabled="true"
+        android:icon="@drawable/ic_sc_transfer"
+        android:shortcutShortLabel="@string/sc_add_transfer_short"
+        android:shortcutLongLabel="@string/sc_add_transfer_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.ledgr.ledgr"
+            android:targetClass="app.ledgr.ledgr.MainActivity">
+            <extra android:name="ledgr_action" android:value="add_transfer" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="open_stats"
+        android:enabled="true"
+        android:icon="@drawable/ic_sc_stats"
+        android:shortcutShortLabel="@string/sc_open_stats_short"
+        android:shortcutLongLabel="@string/sc_open_stats_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.ledgr.ledgr"
+            android:targetClass="app.ledgr.ledgr.MainActivity">
+            <extra android:name="ledgr_action" android:value="open_stats" />
+        </intent>
+    </shortcut>
+</shortcuts>

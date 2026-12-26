@@ -1,0 +1,1991 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../models/models.dart';
+import '../services/database_service.dart';
+import '../services/formatters.dart';
+import '../services/ledgr_full_excel_service.dart';
+import '../services/money_manager_excel_service.dart';
+import '../services/money_manager_sqlite_service.dart';
+import '../services/widget_sync_service.dart';
+
+class AppController extends ChangeNotifier {
+  final DatabaseService _db = DatabaseService.instance;
+  SharedPreferences? _prefs;
+
+  bool isInitialized = false;
+  bool isLocked = false;
+  /// Temporarily skips auto-lock when launching system pickers / share sheet.
+  bool suppressNextAutoLock = false;
+
+  // Settings
+  AppThemeChoice themeChoice = AppThemeChoice.obsidian;
+  SwipeMode swipeMode = SwipeMode.monthSwitch;
+  String primaryCurrency = 'INR';
+  bool indianGrouping = true;
+  int monthStartDay = 1;
+  bool hideBalances = false;
+  bool hapticsEnabled = true;
+  bool showSampleBanner = true;
+  bool biometricEnabled = false;
+  bool twoColumnAccountPicker = true;
+  bool twoColumnCategoryPicker = true;
+  bool txHeaderExpanded = true;
+  bool txBarShowIncome = true;
+  bool txBarShowExpense = true;
+
+  // Live filter applied to Transactions tab list
+  TxFilter activeListFilter = const TxFilter();
+
+  // Collapsed section keys in Assets tab
+  Set<String> collapsedAccountGroups = {};
+
+  // Incrementing ticks used when tapping an active bottom tab to jump back to Today
+  int transResetTick = 0;
+  int statsResetTick = 0;
+
+  // Custom account types & section order
+  List<CustomAccountGroup> customAccountGroups = [];
+  List<String> accountGroupOrder = AccountGroup.values.map((g) => g.name).toList();
+
+  // Custom currencies / reward points (e.g. PTS @ 0.25 INR = 4 pts per ₹1)
+  List<CustomCurrency> customCurrencies = [];
+
+  // Remembered last-used AddTx defaults & Copy dialog selection
+  TxnType lastTxType = TxnType.expense;
+  String? lastTxAccountId;
+  String? lastTxCategoryId;
+  String? lastTxSubcategory;
+  String lastCopyDateChoice = 'today';
+
+  // Active sub-tab trackers for bottom-tab tap & Android Back gesture reset
+  int transSubTabIdx = 0; // 0 = Daily
+  int statsSubTabIdx = 0; // 0 = Expense
+
+  // Account group showcased in the Account Group Home Screen Widget
+  String widgetAccountGroupKey = AccountGroup.bank.name;
+
+  // Global validity window (days) for Bank/Wallet balance verification (default 6; day 7 shows pill).
+  int defaultVerifyValidDays = 6;
+
+  // User-managed tags registry (persisted alongside tags on Txn.tag so unused tags remain available).
+  List<String> managedTags = [];
+
+  // Global 30-second delete undo state
+  PendingUndo? pendingUndo;
+  Timer? _undoTimer;
+  int _undoTokenCounter = 0;
+
+  // Data
+  List<Account> accounts = [];
+  List<Category> categories = [];
+  List<Txn> transactions = [];
+  List<Budget> budgets = [];
+  List<RecurringRule> recurringRules = [];
+  List<Bookmark> bookmarks = [];
+  List<QuickNote> quickNotes = [];
+
+  DateTime selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
+
+  Map<String, Account> get accountMap => {for (final a in accounts) a.id: a};
+  Map<String, Category> get categoryMap => {for (final c in categories) c.id: c};
+
+  Future<void> init() async {
+    _prefs = await SharedPreferences.getInstance();
+    _loadSettings();
+    await reloadAll();
+    await processDueRecurring();
+    isLocked = biometricEnabled;
+    isInitialized = true;
+    notifyListeners();
+  }
+
+  void _loadSettings() {
+    final p = _prefs;
+    if (p == null) return;
+    final themeStr = p.getString('theme') ?? 'obsidian';
+    themeChoice = AppThemeChoice.values.firstWhere(
+      (e) => e.name == themeStr,
+      orElse: () => AppThemeChoice.obsidian,
+    );
+    final swipeStr = p.getString('swipe_mode') ?? 'monthSwitch';
+    swipeMode = SwipeMode.values.firstWhere(
+      (e) => e.name == swipeStr,
+      orElse: () => SwipeMode.monthSwitch,
+    );
+    primaryCurrency = p.getString('currency') ?? 'INR';
+    indianGrouping = p.getBool('indian_grouping') ?? true;
+    monthStartDay = p.getInt('month_start_day') ?? 1;
+    hideBalances = p.getBool('hide_balances') ?? false;
+    hapticsEnabled = p.getBool('haptics') ?? true;
+    showSampleBanner = p.getBool('show_sample_banner') ?? true;
+    biometricEnabled = p.getBool('biometric_enabled') ?? false;
+    twoColumnAccountPicker = p.getBool('two_col_acc_picker') ?? true;
+    twoColumnCategoryPicker = p.getBool('two_col_cat_picker') ?? true;
+    txHeaderExpanded = p.getBool('tx_header_expanded') ?? true;
+    txBarShowIncome = p.getBool('tx_bar_show_income') ?? true;
+    txBarShowExpense = p.getBool('tx_bar_show_expense') ?? true;
+    widgetAccountGroupKey = p.getString('widget_account_group_key') ?? AccountGroup.bank.name;
+    defaultVerifyValidDays = (p.getInt('default_verify_valid_days') ?? 6).clamp(1, 365);
+    collapsedAccountGroups = (p.getStringList('collapsed_account_groups') ?? const []).toSet();
+    managedTags = List<String>.from(p.getStringList('managed_tags') ?? const []);
+
+    final customRaw = p.getString('custom_account_groups');
+    if (customRaw != null && customRaw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(customRaw) as List;
+        customAccountGroups = decoded
+            .map((e) => CustomAccountGroup.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList();
+      } catch (_) {
+        customAccountGroups = [];
+      }
+    }
+
+    final orderRaw = p.getStringList('account_group_order');
+    if (orderRaw != null && orderRaw.isNotEmpty) {
+      accountGroupOrder = List<String>.from(orderRaw);
+    }
+    _ensureGroupOrderComplete();
+
+    final currRaw = p.getString('custom_currencies');
+    if (currRaw != null && currRaw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(currRaw) as List;
+        customCurrencies = decoded
+            .map((e) => CustomCurrency.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList();
+      } catch (_) {
+        customCurrencies = [];
+      }
+    }
+
+    final lastTypeStr = p.getString('last_tx_type');
+    if (lastTypeStr != null) {
+      lastTxType = TxnType.values.firstWhere(
+        (t) => t.name == lastTypeStr,
+        orElse: () => TxnType.expense,
+      );
+    }
+    lastTxAccountId = p.getString('last_tx_account_id');
+    lastTxCategoryId = p.getString('last_tx_category_id');
+    lastTxSubcategory = p.getString('last_tx_subcategory');
+    lastCopyDateChoice = p.getString('last_copy_date_choice') ?? 'today';
+  }
+
+  void _ensureGroupOrderComplete() {
+    final allKeys = <String>[
+      ...AccountGroup.values.map((g) => g.name),
+      ...customAccountGroups.map((c) => c.storageKey),
+    ];
+    for (final k in allKeys) {
+      if (!accountGroupOrder.contains(k)) accountGroupOrder.add(k);
+    }
+    accountGroupOrder.removeWhere((k) => !allKeys.contains(k));
+  }
+
+  Future<void> reloadAll() async {
+    accounts = await _db.loadAccounts();
+    categories = await _db.loadCategories();
+    transactions = await _db.loadTransactions();
+    budgets = await _db.loadBudgets();
+    recurringRules = await _db.loadRecurringRules();
+    bookmarks = await _db.loadBookmarks();
+    quickNotes = await _db.loadQuickNotes();
+    notifyListeners();
+    _syncWidgets();
+  }
+
+  // ---- HOME SCREEN WIDGET SYNC ----
+  Future<void> _syncWidgets() async {
+    final now = DateTime.now();
+    final (ws, we) = monthCycleWindow(now.year, now.month, monthStartDay);
+    final mTxns = transactionsInRange(ws, we);
+    final mTot = totalsFor(mTxns);
+    final todaySpend = transactions
+        .where((t) => t.type == TxnType.expense && isSameDay(t.date, now))
+        .fold<double>(0, (s, t) => s + t.amount);
+    final globalBudget = budgets.where((b) => b.categoryId == null).firstOrNull;
+    final budgetPct = (globalBudget != null && globalBudget.limitAmount > 0)
+        ? (mTot.expense / globalBudget.limitAmount).clamp(0.0, 1.0)
+        : 0.0;
+
+    // 1. Credit Cards widget payload (separate Billed & Unbilled totals + status pills)
+    final cardList = activeAccounts
+        .where((a) => a.group == AccountGroup.creditCard && a.customGroupKey == null)
+        .toList();
+    double sumBilled = 0;
+    double sumUnbilled = 0;
+    final cardsPayload = <Map<String, Object?>>[];
+    for (final c in cardList) {
+      final sp = cardSplit(c);
+      final st = creditCardStatusInfo(card: c, split: sp);
+      sumBilled += sp.billed;
+      sumUnbilled += sp.unbilled;
+      cardsPayload.add({
+        'name': c.name,
+        'billed': fmtCompact(sp.billed),
+        'unbilled': fmtCompact(sp.unbilled),
+        'status': st.pillText,
+        'isPaid': st.isPaid,
+        'isOverdue': st.isOverdue,
+      });
+    }
+
+    // 2. Account Group widget payload (all accounts for scrollable ListView)
+    final groupAccs = activeAccounts.where((a) => a.groupKey == widgetAccountGroupKey).toList();
+    final grpTotal = groupAccs.fold<double>(0, (s, a) => s + a.balance);
+    final grpPayload = groupAccs.map((a) => <String, Object?>{
+          'name': a.name,
+          'balance': fmtCompact(a.balance),
+        }).toList();
+
+    // 3. Last 14 days sparkbar chart payload
+    final bars14 = dailyBarsForWindow(endDate: now, days: 14);
+    final chartPayload = bars14
+        .map((d) => <String, Object?>{
+              'label': d.label,
+              'in': hideBalances ? 0.0 : d.income,
+              'out': hideBalances ? 0.0 : d.expense,
+            })
+        .toList();
+
+    // 4. All spending categories payload (current month, sorted highest first)
+    final catMapTotals = categoryTotals(mTxns, TxnType.expense);
+    final sortedCats = catMapTotals.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    final totalExp = sortedCats.fold<double>(0, (s, e) => s + e.value);
+    final catPayload = sortedCats.map((e) {
+      final cat = categoryMap[e.key];
+      final pct = totalExp > 0 ? (e.value / totalExp) : 0.0;
+      return <String, Object?>{
+        'name': cat?.name ?? 'Other',
+        'amount': fmtCompact(e.value),
+        'pct': pct,
+        'color': cat?.colorValue ?? 0xFF8374FF,
+      };
+    }).toList();
+
+    // 5. All budgets widget payload (sorted most urgent first)
+    final budgetSorted = List<Budget>.from(budgets)
+      ..sort((a, b) {
+        final pa = a.limitAmount > 0 ? budgetSpent(a) / a.limitAmount : 0.0;
+        final pb = b.limitAmount > 0 ? budgetSpent(b) / b.limitAmount : 0.0;
+        return pb.compareTo(pa);
+      });
+    final budgetPayload = budgetSorted.map((b) {
+      final spent = budgetSpent(b);
+      final pct = b.limitAmount > 0 ? spent / b.limitAmount : 0.0;
+      final cName = b.categoryId != null ? (categoryMap[b.categoryId!]?.name ?? 'Category') : 'Overall';
+      final lbl = b.subcategory != null ? '$cName · ${b.subcategory}' : cName;
+      return <String, Object?>{
+        'label': lbl,
+        'spent': fmtCompact(spent),
+        'limit': fmtCompact(b.limitAmount),
+        'pct': pct,
+        'exceeded': spent > b.limitAmount,
+        'warn': spent >= b.limitAmount * b.alertThreshold && spent <= b.limitAmount,
+      };
+    }).toList();
+
+    await WidgetSyncService.syncSummary(
+      netWorth: fmt(netWorth),
+      monthIncome: fmt(mTot.income),
+      monthExpense: fmt(mTot.expense),
+      todayExpense: fmt(todaySpend),
+      budgetPct: budgetPct,
+      monthLabel: DateFormat('MMM yyyy').format(now),
+      hidden: hideBalances,
+      cardsTotalBilled: fmtCompact(sumBilled),
+      cardsTotalUnbilled: fmtCompact(sumUnbilled),
+      cards: cardsPayload,
+      groupTitle: groupLabel(widgetAccountGroupKey),
+      groupTotal: fmt(grpTotal),
+      groupAccounts: grpPayload,
+      chartDays: chartPayload,
+      topCategories: catPayload,
+      budgetItems: budgetPayload,
+    );
+  }
+
+  Future<void> setWidgetAccountGroupKey(String groupKey) async {
+    widgetAccountGroupKey = groupKey;
+    await _prefs?.setString('widget_account_group_key', groupKey);
+    notifyListeners();
+    _syncWidgets();
+  }
+
+  // ---- GROUP METADATA HELPERS (Built-in + Custom Account Types) ----
+  String groupLabel(String groupKey) {
+    if (groupKey.startsWith('custom:')) {
+      return customAccountGroups
+              .where((c) => c.storageKey == groupKey)
+              .firstOrNull
+              ?.name ??
+          'Custom';
+    }
+    return AccountGroup.values
+        .firstWhere((g) => g.name == groupKey, orElse: () => AccountGroup.other)
+        .label;
+  }
+
+  String groupShortLabel(String groupKey) {
+    if (groupKey.startsWith('custom:')) {
+      return groupLabel(groupKey);
+    }
+    return AccountGroup.values
+        .firstWhere((g) => g.name == groupKey, orElse: () => AccountGroup.other)
+        .shortLabel;
+  }
+
+  bool isGroupLiability(String groupKey) {
+    if (groupKey.startsWith('custom:')) {
+      return customAccountGroups
+              .where((c) => c.storageKey == groupKey)
+              .firstOrNull
+              ?.isLiability ??
+          false;
+    }
+    return AccountGroup.values
+        .firstWhere((g) => g.name == groupKey, orElse: () => AccountGroup.other)
+        .isLiability;
+  }
+
+  String groupDefaultIcon(String groupKey) {
+    if (groupKey.startsWith('custom:')) {
+      return customAccountGroups
+              .where((c) => c.storageKey == groupKey)
+              .firstOrNull
+              ?.iconName ??
+          'wallet';
+    }
+    return AccountGroup.values
+        .firstWhere((g) => g.name == groupKey, orElse: () => AccountGroup.other)
+        .defaultIcon;
+  }
+
+  Future<void> saveCustomAccountGroup(CustomAccountGroup group) async {
+    final idx = customAccountGroups.indexWhere((g) => g.id == group.id);
+    if (idx >= 0) {
+      customAccountGroups[idx] = group;
+    } else {
+      customAccountGroups.add(group);
+    }
+    _ensureGroupOrderComplete();
+    await _prefs?.setString(
+      'custom_account_groups',
+      jsonEncode(customAccountGroups.map((g) => g.toJson()).toList()),
+    );
+    await _prefs?.setStringList('account_group_order', accountGroupOrder);
+    notifyListeners();
+  }
+
+  Future<void> deleteCustomAccountGroup(String groupId) async {
+    final key = 'custom:$groupId';
+    customAccountGroups.removeWhere((g) => g.id == groupId);
+    accountGroupOrder.remove(key);
+    // Move any accounts using that custom type back to Other cleanly
+    for (final a in accounts.where((a) => a.customGroupKey == key)) {
+      await _db.upsertAccount(a.copyWith(group: AccountGroup.other, clearCustomGroupKey: true));
+    }
+    await _prefs?.setString(
+      'custom_account_groups',
+      jsonEncode(customAccountGroups.map((g) => g.toJson()).toList()),
+    );
+    await _prefs?.setStringList('account_group_order', accountGroupOrder);
+    await reloadAll();
+  }
+
+  Future<void> reorderAccountGroups(List<String> newVisibleOrder) async {
+    // Keep empty hidden groups in their relative slots while updating visible order
+    final remaining = accountGroupOrder.where((k) => !newVisibleOrder.contains(k)).toList();
+    accountGroupOrder = [...newVisibleOrder, ...remaining];
+    _ensureGroupOrderComplete();
+    await _prefs?.setStringList('account_group_order', accountGroupOrder);
+    notifyListeners();
+  }
+
+  Future<void> reorderAccountsInGroup(String groupKey, List<Account> reordered) async {
+    for (var i = 0; i < reordered.length; i++) {
+      final updated = reordered[i].copyWith(sortOrder: i);
+      await _db.upsertAccount(updated);
+    }
+    await reloadAll();
+  }
+
+  // ---- FORMATTER SHORTCUT ----
+  String fmt(double v, {bool showSign = false, bool showDecimals = false, bool allowHide = true}) {
+    return formatMoney(
+      v,
+      currencyCode: primaryCurrency,
+      indianGrouping: indianGrouping,
+      showSign: showSign,
+      showDecimals: showDecimals,
+      obscure: allowHide && hideBalances,
+    );
+  }
+
+  String fmtCompact(double v) {
+    return formatCompact(v, currencyCode: primaryCurrency, indianGrouping: indianGrouping);
+  }
+
+  // ---- SETTINGS SETTERS ----
+  Future<void> setThemeChoice(AppThemeChoice c) async {
+    themeChoice = c;
+    await _prefs?.setString('theme', c.name);
+    notifyListeners();
+  }
+
+  Future<void> setSwipeMode(SwipeMode m) async {
+    swipeMode = m;
+    await _prefs?.setString('swipe_mode', m.name);
+    notifyListeners();
+  }
+
+  Future<void> setPrimaryCurrency(String code) async {
+    primaryCurrency = code;
+    await _prefs?.setString('currency', code);
+    notifyListeners();
+    _syncWidgets();
+  }
+
+  Future<void> setIndianGrouping(bool val) async {
+    indianGrouping = val;
+    await _prefs?.setBool('indian_grouping', val);
+    notifyListeners();
+    _syncWidgets();
+  }
+
+  Future<void> setMonthStartDay(int day) async {
+    monthStartDay = day.clamp(1, 28);
+    await _prefs?.setInt('month_start_day', monthStartDay);
+    notifyListeners();
+    _syncWidgets();
+  }
+
+  Future<void> toggleHideBalances() async {
+    hideBalances = !hideBalances;
+    await _prefs?.setBool('hide_balances', hideBalances);
+    notifyListeners();
+    _syncWidgets();
+  }
+
+  Future<void> setHapticsEnabled(bool val) async {
+    hapticsEnabled = val;
+    await _prefs?.setBool('haptics', val);
+    notifyListeners();
+  }
+
+  Future<void> dismissSampleBanner() async {
+    showSampleBanner = false;
+    await _prefs?.setBool('show_sample_banner', false);
+    notifyListeners();
+  }
+
+  // ---- BIOMETRIC LOCK (Samsung Face Unlock + Fingerprint) ----
+  Future<void> setBiometricEnabled(bool enabled) async {
+    biometricEnabled = enabled;
+    await _prefs?.setBool('biometric_enabled', enabled);
+    if (!enabled) isLocked = false;
+    notifyListeners();
+  }
+
+  void lockApp() {
+    if (biometricEnabled) {
+      isLocked = true;
+      notifyListeners();
+    }
+  }
+
+  void unlockApp() {
+    isLocked = false;
+    notifyListeners();
+  }
+
+  // ---- 30-SECOND GLOBAL UNDO ENGINE ----
+  void registerUndo({
+    required String label,
+    required Future<void> Function() onUndo,
+  }) {
+    _undoTimer?.cancel();
+    final token = ++_undoTokenCounter;
+    pendingUndo = PendingUndo(
+      token: token,
+      label: label,
+      onUndo: onUndo,
+      expiresAt: DateTime.now().add(const Duration(seconds: 30)),
+    );
+    notifyListeners();
+
+    _undoTimer = Timer(const Duration(seconds: 30), () {
+      if (pendingUndo?.token == token) {
+        pendingUndo = null;
+        notifyListeners();
+      }
+    });
+  }
+
+  Future<void> executeUndo() async {
+    final current = pendingUndo;
+    if (current == null) return;
+    _undoTimer?.cancel();
+    pendingUndo = null;
+    notifyListeners();
+    await current.onUndo();
+  }
+
+  void dismissUndo() {
+    _undoTimer?.cancel();
+    pendingUndo = null;
+    notifyListeners();
+  }
+
+  // ---- NAVIGATION STATE ----
+  void shiftMonth(int delta) {
+    selectedMonth = DateTime(selectedMonth.year, selectedMonth.month + delta);
+    notifyListeners();
+  }
+
+  void setSelectedMonth(DateTime m) {
+    selectedMonth = DateTime(m.year, m.month);
+    notifyListeners();
+  }
+
+  // ---- FILTERED QUERIES ----
+  (DateTime start, DateTime end) get activeWindow =>
+      monthCycleWindow(selectedMonth.year, selectedMonth.month, monthStartDay);
+
+  List<Txn> transactionsInRange(DateTime start, DateTime end) {
+    return transactions
+        .where((t) => !t.date.isBefore(start) && t.date.isBefore(end))
+        .toList();
+  }
+
+  List<Txn> get activeMonthTxns {
+    final (s, e) = activeWindow;
+    return transactionsInRange(s, e);
+  }
+
+  ({double income, double expense, double total}) totalsFor(Iterable<Txn> list) {
+    double inc = 0;
+    double exp = 0;
+    for (final t in list) {
+      if (t.type == TxnType.income) inc += t.amount;
+      if (t.type == TxnType.expense) exp += t.amount;
+      if (t.type == TxnType.transfer && t.fee > 0) exp += t.fee;
+    }
+    return (income: inc, expense: exp, total: inc - exp);
+  }
+
+  /// Accounts that are not soft-deleted/disabled (shown in Assets & pickers).
+  List<Account> get activeAccounts => accounts.where((a) => !a.isDisabled).toList();
+
+  /// Soft-deleted/archived accounts preserved for transaction history.
+  List<Account> get disabledAccounts => accounts.where((a) => a.isDisabled).toList();
+
+  double get totalAssets {
+    double sum = 0;
+    for (final a in accounts) {
+      if (a.isDisabled || !a.includeInTotal || isGroupLiability(a.groupKey)) continue;
+      sum += a.balance;
+    }
+    return sum;
+  }
+
+  double get totalLiabilities {
+    double sum = 0;
+    for (final a in accounts) {
+      if (a.isDisabled || !a.includeInTotal || !isGroupLiability(a.groupKey)) continue;
+      sum += a.balance;
+    }
+    return sum;
+  }
+
+  double get netWorth => totalAssets - totalLiabilities;
+
+  /// Computes exact running balance *after* each transaction for [accountId].
+  /// Expects [txnsNewestFirst] ordered newest-to-oldest (matching [transactionsForAccount]).
+  Map<String, double> runningBalancesForAccount(
+    String accountId,
+    List<Txn> txnsNewestFirst,
+  ) {
+    final acc = accountMap[accountId];
+    if (acc == null) return const {};
+    final isLiab = isGroupLiability(acc.groupKey);
+    double running = acc.balance;
+    final out = <String, double>{};
+
+    for (final tx in txnsNewestFirst) {
+      out[tx.id] = running;
+      double delta = 0;
+      switch (tx.type) {
+        case TxnType.expense:
+          if (tx.accountId == accountId) {
+            delta = isLiab ? tx.amount : -tx.amount;
+          }
+        case TxnType.income:
+          if (tx.accountId == accountId) {
+            delta = isLiab ? -tx.amount : tx.amount;
+          }
+        case TxnType.transfer:
+          if (tx.accountId == accountId) {
+            delta += isLiab ? (tx.amount + tx.fee) : -(tx.amount + tx.fee);
+          }
+          if (tx.toAccountId == accountId) {
+            delta += isLiab ? -tx.amount : tx.amount;
+          }
+      }
+      running -= delta;
+    }
+    return out;
+  }
+
+  ({double billed, double unbilled, DateTime lastBillDate, DateTime nextBillDate, DateTime nextDue})
+      cardSplit(Account card) =>
+          creditCardBilledUnbilled(card: card, allTransactions: transactions);
+
+  Map<String, double> categoryTotals(Iterable<Txn> list, TxnType type) {
+    final map = <String, double>{};
+    for (final t in list) {
+      if (t.type != type) continue;
+      final key = t.categoryId ?? 'other';
+      map[key] = (map[key] ?? 0) + t.amount;
+    }
+    return map;
+  }
+
+  List<({String label, double income, double expense})> monthlySeriesForYear(int year) {
+    const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return List.generate(12, (idx) {
+      final (s, e) = monthCycleWindow(year, idx + 1, monthStartDay);
+      final totals = totalsFor(transactionsInRange(s, e));
+      return (label: names[idx], income: totals.income, expense: totals.expense);
+    });
+  }
+
+  /// Cashew-style daily cumulative spending series + optional linear budget pace.
+  List<({String label, DateTime date, double cumulative, double dailySpend, double dailyIncome})>
+      dailyCashFlowSeries(DateTime start, DateTime end) {
+    final days = end.difference(start).inDays.clamp(1, 366);
+    final byDayExp = <int, double>{};
+    final byDayInc = <int, double>{};
+    for (final t in transactionsInRange(start, end)) {
+      final idx = DateTime(t.date.year, t.date.month, t.date.day).difference(start).inDays;
+      if (idx < 0 || idx >= days) continue;
+      if (t.type == TxnType.expense) {
+        byDayExp[idx] = (byDayExp[idx] ?? 0) + t.amount;
+      } else if (t.type == TxnType.income) {
+        byDayInc[idx] = (byDayInc[idx] ?? 0) + t.amount;
+      }
+    }
+    final df = DateFormat(days <= 14 ? 'EEE' : 'd MMM');
+    double running = 0;
+    return List.generate(days, (i) {
+      final d = DateTime(start.year, start.month, start.day + i);
+      final exp = byDayExp[i] ?? 0;
+      final inc = byDayInc[i] ?? 0;
+      running += exp;
+      return (
+        label: df.format(d),
+        date: d,
+        cumulative: running,
+        dailySpend: exp,
+        dailyIncome: inc,
+      );
+    });
+  }
+
+  /// Cumulative income series matching the expense velocity line chart.
+  List<({String label, DateTime date, double cumulative, double dailySpend, double dailyIncome})>
+      dailyIncomeVelocitySeries(DateTime start, DateTime end) {
+    final base = dailyCashFlowSeries(start, end);
+    double running = 0;
+    return base.map((pt) {
+      running += pt.dailyIncome;
+      return (
+        label: pt.label,
+        date: pt.date,
+        cumulative: running,
+        dailySpend: pt.dailyIncome, // reused as daily delta badge in scrubber pill
+        dailyIncome: pt.dailyIncome,
+      );
+    }).toList();
+  }
+
+  /// Daily income & expense bars ending on [endDate] spanning [days] days (e.g., 7, 14, 30, 60, 90).
+  List<({DateTime date, String label, double income, double expense})> dailyBarsForWindow({
+    required DateTime endDate,
+    int days = 30,
+  }) {
+    final end = DateTime(endDate.year, endDate.month, endDate.day);
+    final clampedDays = days.clamp(7, 180);
+    final start = end.subtract(Duration(days: clampedDays - 1));
+    final byDayInc = <int, double>{};
+    final byDayExp = <int, double>{};
+    for (final t in transactions) {
+      final day = DateTime(t.date.year, t.date.month, t.date.day);
+      final idx = day.difference(start).inDays;
+      if (idx < 0 || idx >= clampedDays) continue;
+      if (t.type == TxnType.income) {
+        byDayInc[idx] = (byDayInc[idx] ?? 0) + t.amount;
+      } else if (t.type == TxnType.expense) {
+        byDayExp[idx] = (byDayExp[idx] ?? 0) + t.amount;
+      }
+    }
+    final df = DateFormat('d MMM');
+    return List.generate(clampedDays, (i) {
+      final d = start.add(Duration(days: i));
+      return (
+        date: d,
+        label: df.format(d),
+        income: byDayInc[i] ?? 0,
+        expense: byDayExp[i] ?? 0,
+      );
+    });
+  }
+
+  /// Last 30 days thin green (income) / red (expense) bars for the collapsible header chart.
+  List<({DateTime date, String label, double income, double expense})> last30DaysSeries() =>
+      dailyBarsForWindow(endDate: DateTime.now(), days: 30);
+
+  /// Period comparison metrics for Cashew-style insights (supports both Expense and Income).
+  ({
+    double dailyAvg,
+    double projectedTotal,
+    double maxExpense,
+    String maxExpenseLabel,
+    int noSpendDays,
+    double prevExpense,
+    double prevIncome,
+    double dailyAvgIncome,
+    double projectedIncome,
+    double maxIncome,
+    String maxIncomeLabel,
+    int incomeDays,
+  }) periodInsights({
+    required List<Txn> currentTxns,
+    required List<Txn> previousTxns,
+    required DateTime start,
+    required DateTime end,
+  }) {
+    final totals = totalsFor(currentTxns);
+    final prevTot = totalsFor(previousTxns);
+    final totalDays = end.difference(start).inDays.clamp(1, 366);
+    final now = DateTime.now();
+    final elapsedDays = now.isAfter(start) && now.isBefore(end)
+        ? (DateTime(now.year, now.month, now.day).difference(start).inDays + 1).clamp(1, totalDays)
+        : totalDays;
+
+    final dailyAvg = totals.expense / elapsedDays;
+    final projectedTotal = dailyAvg * totalDays;
+    final dailyAvgInc = totals.income / elapsedDays;
+    final projectedInc = dailyAvgInc * totalDays;
+
+    double maxExp = 0;
+    String maxLabel = '—';
+    double maxInc = 0;
+    String maxIncLabel = '—';
+    final spendDays = <int>{};
+    final incDays = <int>{};
+    for (final t in currentTxns) {
+      final dayKey = DateTime(t.date.year, t.date.month, t.date.day).millisecondsSinceEpoch;
+      if (t.type == TxnType.expense) {
+        spendDays.add(dayKey);
+        if (t.amount > maxExp) {
+          maxExp = t.amount;
+          maxLabel = t.note.isNotEmpty
+              ? t.note
+              : (categoryMap[t.categoryId ?? '']?.name ?? 'Expense');
+        }
+      } else if (t.type == TxnType.income) {
+        incDays.add(dayKey);
+        if (t.amount > maxInc) {
+          maxInc = t.amount;
+          maxIncLabel = t.note.isNotEmpty
+              ? t.note
+              : (categoryMap[t.categoryId ?? '']?.name ?? 'Income');
+        }
+      }
+    }
+    final noSpendDays = (elapsedDays - spendDays.length).clamp(0, totalDays);
+
+    return (
+      dailyAvg: dailyAvg,
+      projectedTotal: projectedTotal,
+      maxExpense: maxExp,
+      maxExpenseLabel: maxLabel,
+      noSpendDays: noSpendDays,
+      prevExpense: prevTot.expense,
+      prevIncome: prevTot.income,
+      dailyAvgIncome: dailyAvgInc,
+      projectedIncome: projectedInc,
+      maxIncome: maxInc,
+      maxIncomeLabel: maxIncLabel,
+      incomeDays: incDays.length,
+    );
+  }
+
+  /// Autocomplete note suggestions matching previously recorded descriptions.
+  List<String> noteSuggestions(String query, {int limit = 25}) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return const [];
+    final counts = <String, int>{};
+    for (final t in transactions) {
+      final n = t.note.trim();
+      if (n.isEmpty) continue;
+      if (n.toLowerCase().contains(q) && n.toLowerCase() != q) {
+        counts[n] = (counts[n] ?? 0) + 1;
+      }
+    }
+    final items = counts.keys.toList();
+    items.sort((a, b) {
+      final aPrefix = a.toLowerCase().startsWith(q) ? 0 : 1;
+      final bPrefix = b.toLowerCase().startsWith(q) ? 0 : 1;
+      if (aPrefix != bPrefix) return aPrefix.compareTo(bPrefix);
+      return (counts[b] ?? 0).compareTo(counts[a] ?? 0);
+    });
+    return items.take(limit).toList();
+  }
+
+  /// Daily inflow/outflow bars scoped strictly to a single account or credit card.
+  /// For liability accounts (credit cards), spends/fees appear as `expense` (Out)
+  /// and repayments/refunds appear as `income` (In).
+  List<({DateTime date, String label, double income, double expense})> dailyBarsForAccount({
+    required String accountId,
+    required DateTime endDate,
+    int days = 30,
+  }) {
+    final acc = accountMap[accountId];
+    final isLiab = acc != null && isGroupLiability(acc.groupKey);
+    final end = DateTime(endDate.year, endDate.month, endDate.day);
+    final clampedDays = days.clamp(7, 180);
+    final start = end.subtract(Duration(days: clampedDays - 1));
+    final byDayInc = <int, double>{};
+    final byDayExp = <int, double>{};
+
+    for (final t in transactions) {
+      if (t.accountId != accountId && t.toAccountId != accountId) continue;
+      final day = DateTime(t.date.year, t.date.month, t.date.day);
+      final idx = day.difference(start).inDays;
+      if (idx < 0 || idx >= clampedDays) continue;
+
+      switch (t.type) {
+        case TxnType.income:
+          if (t.accountId == accountId) {
+            byDayInc[idx] = (byDayInc[idx] ?? 0) + t.amount;
+          }
+        case TxnType.expense:
+          if (t.accountId == accountId) {
+            byDayExp[idx] = (byDayExp[idx] ?? 0) + t.amount;
+          }
+        case TxnType.transfer:
+          if (t.accountId == accountId) {
+            if (isLiab) {
+              // Credit card outgoing transfer/refund reduces debt (cashback/credit)
+              byDayInc[idx] = (byDayInc[idx] ?? 0) + t.amount;
+            } else {
+              byDayExp[idx] = (byDayExp[idx] ?? 0) + t.amount + t.fee;
+            }
+          }
+          if (t.toAccountId == accountId) {
+            byDayInc[idx] = (byDayInc[idx] ?? 0) + t.amount;
+          }
+      }
+    }
+
+    final df = DateFormat('d MMM');
+    return List.generate(clampedDays, (i) {
+      final d = start.add(Duration(days: i));
+      return (
+        date: d,
+        label: df.format(d),
+        income: byDayInc[i] ?? 0,
+        expense: byDayExp[i] ?? 0,
+      );
+    });
+  }
+
+  /// Budgets currently at/above alert threshold OR exceeded for the active month.
+  List<({Budget budget, String label, double spent, double pct, double overAmount, bool isExceeded})>
+      triggeredBudgetAlerts() {
+    final alerts =
+        <({Budget budget, String label, double spent, double pct, double overAmount, bool isExceeded})>[];
+    for (final b in budgets) {
+      if (b.limitAmount <= 0) continue;
+      final spent = budgetSpent(b);
+      final pct = spent / b.limitAmount;
+      if (pct < b.alertThreshold) continue;
+      final catName = b.categoryId != null ? (categoryMap[b.categoryId!]?.name ?? 'Category') : 'Overall Budget';
+      final label = b.subcategory != null ? '$catName · ${b.subcategory}' : catName;
+      alerts.add((
+        budget: b,
+        label: label,
+        spent: spent,
+        pct: pct,
+        overAmount: (spent - b.limitAmount).clamp(0, double.infinity),
+        isExceeded: spent > b.limitAmount,
+      ));
+    }
+    alerts.sort((a, b) {
+      if (a.isExceeded != b.isExceeded) return a.isExceeded ? -1 : 1;
+      return b.pct.compareTo(a.pct);
+    });
+    return alerts;
+  }
+
+  /// Top N largest transactions for a given period and type (sorted descending by amount).
+  List<Txn> topTransactionsForRange({
+    required DateTime start,
+    required DateTime end,
+    required TxnType type,
+    int limit = 20,
+  }) {
+    final list = transactionsInRange(start, end)
+        .where((t) => t.type == type)
+        .toList()
+      ..sort((a, b) => b.amount.compareTo(a.amount));
+    return list.take(limit).toList();
+  }
+
+  // ---- CUSTOM CURRENCIES & EXCHANGE RATES ----
+  List<({String code, String symbol, String name, double rateToPrimary, bool isCustom})>
+      get availableCurrencies {
+    final primaryInfo = kDefaultCurrencies.firstWhere(
+      (c) => c.code == primaryCurrency,
+      orElse: () => kDefaultCurrencies.first,
+    );
+    final out = <({String code, String symbol, String name, double rateToPrimary, bool isCustom})>[
+      (
+        code: primaryInfo.code,
+        symbol: primaryInfo.symbol,
+        name: primaryInfo.name,
+        rateToPrimary: 1.0,
+        isCustom: false,
+      ),
+    ];
+    for (final cc in customCurrencies) {
+      if (cc.code == primaryCurrency) continue;
+      out.add((
+        code: cc.code,
+        symbol: cc.symbol,
+        name: cc.name,
+        rateToPrimary: cc.rateToPrimary,
+        isCustom: true,
+      ));
+    }
+    for (final c in kDefaultCurrencies) {
+      if (c.code == primaryCurrency) continue;
+      if (customCurrencies.any((cc) => cc.code == c.code)) continue;
+      out.add((
+        code: c.code,
+        symbol: c.symbol,
+        name: c.name,
+        rateToPrimary: primaryInfo.rateToInr > 0 ? c.rateToInr / primaryInfo.rateToInr : c.rateToInr,
+        isCustom: false,
+      ));
+    }
+    return out;
+  }
+
+  double rateToPrimaryFor(String? code) {
+    if (code == null || code.isEmpty || code.toUpperCase() == primaryCurrency.toUpperCase()) {
+      return 1.0;
+    }
+    final upper = code.toUpperCase();
+    for (final opt in availableCurrencies) {
+      if (opt.code == upper) return opt.rateToPrimary;
+    }
+    return 1.0;
+  }
+
+  String symbolForCurrency(String? code) {
+    if (code == null || code.isEmpty) return currencySymbol(primaryCurrency);
+    final upper = code.toUpperCase();
+    for (final opt in availableCurrencies) {
+      if (opt.code == upper) return opt.symbol;
+    }
+    return upper;
+  }
+
+  Future<void> saveCustomCurrency(CustomCurrency cc) async {
+    final upper = cc.code.trim().toUpperCase();
+    final cleaned = CustomCurrency(
+      code: upper,
+      symbol: cc.symbol.trim().isEmpty ? upper : cc.symbol.trim(),
+      name: cc.name.trim().isEmpty ? upper : cc.name.trim(),
+      rateToPrimary: cc.rateToPrimary,
+    );
+    final idx = customCurrencies.indexWhere((c) => c.code == upper);
+    if (idx >= 0) {
+      customCurrencies[idx] = cleaned;
+    } else {
+      customCurrencies.add(cleaned);
+    }
+    await _prefs?.setString(
+      'custom_currencies',
+      jsonEncode(customCurrencies.map((c) => c.toJson()).toList()),
+    );
+    notifyListeners();
+  }
+
+  Future<void> deleteCustomCurrency(String code) async {
+    customCurrencies.removeWhere((c) => c.code == code.toUpperCase());
+    await _prefs?.setString(
+      'custom_currencies',
+      jsonEncode(customCurrencies.map((c) => c.toJson()).toList()),
+    );
+    notifyListeners();
+  }
+
+  // ---- REMEMBERED ADD-TX DEFAULTS & COPY CHOICE ----
+  Future<void> recordLastTxDefaults({
+    required TxnType type,
+    required String accountId,
+    String? categoryId,
+    String? subcategory,
+  }) async {
+    lastTxType = type;
+    lastTxAccountId = accountId;
+    lastTxCategoryId = categoryId;
+    lastTxSubcategory = subcategory;
+    await _prefs?.setString('last_tx_type', type.name);
+    await _prefs?.setString('last_tx_account_id', accountId);
+    if (categoryId != null) {
+      await _prefs?.setString('last_tx_category_id', categoryId);
+    } else {
+      await _prefs?.remove('last_tx_category_id');
+    }
+    if (subcategory != null) {
+      await _prefs?.setString('last_tx_subcategory', subcategory);
+    } else {
+      await _prefs?.remove('last_tx_subcategory');
+    }
+  }
+
+  Future<void> setLastCopyDateChoice(String key) async {
+    lastCopyDateChoice = key;
+    await _prefs?.setString('last_copy_date_choice', key);
+  }
+
+  /// Applies a combinable [TxFilter] over a list of transactions (defaults to all transactions).
+  List<Txn> applyFilter(TxFilter filter, {Iterable<Txn>? source}) {
+    final base = source ?? transactions;
+    final range = periodRangeForPreset(
+      filter.period,
+      referenceDate: selectedMonth,
+      fyStartYear: filter.fyStartYear,
+      customStart: filter.customStart,
+      customEnd: filter.customEnd,
+      monthStartDay: monthStartDay,
+    );
+    final q = filter.query.trim().toLowerCase();
+    final catMap = categoryMap;
+    final accMap = accountMap;
+
+    return base.where((t) {
+      if (range != null && (t.date.isBefore(range.$1) || !t.date.isBefore(range.$2))) {
+        return false;
+      }
+      if (filter.type != null && t.type != filter.type) return false;
+      if (filter.starredOnly && !t.isStarred) return false;
+      if (filter.tags.isNotEmpty) {
+        final txTagsLower = parseTags(t.tag).map((e) => e.toLowerCase()).toSet();
+        final wanted = filter.tags.map((e) => e.toLowerCase());
+        if (!wanted.any(txTagsLower.contains)) return false;
+      }
+      if (filter.accountId != null &&
+          t.accountId != filter.accountId &&
+          t.toAccountId != filter.accountId) {
+        return false;
+      }
+      if (filter.categoryId != null && t.categoryId != filter.categoryId) return false;
+      if (filter.subcategory != null && t.subcategory != filter.subcategory) return false;
+      if (filter.minAmount != null && t.amount < filter.minAmount!) return false;
+      if (filter.maxAmount != null && t.amount > filter.maxAmount!) return false;
+      if (q.isEmpty) return true;
+
+      final cat = t.categoryId != null ? catMap[t.categoryId!]?.name.toLowerCase() ?? '' : '';
+      final sub = (t.subcategory ?? '').toLowerCase();
+      final acc = accMap[t.accountId]?.name.toLowerCase() ?? '';
+      final toAcc = t.toAccountId != null ? accMap[t.toAccountId!]?.name.toLowerCase() ?? '' : '';
+      final note = t.note.toLowerCase();
+      final desc = t.description.toLowerCase();
+      final tag = t.tag.toLowerCase();
+      final amt = t.amount.toString();
+      return note.contains(q) ||
+          desc.contains(q) ||
+          tag.contains(q) ||
+          cat.contains(q) ||
+          sub.contains(q) ||
+          acc.contains(q) ||
+          toAcc.contains(q) ||
+          amt.contains(q);
+    }).toList();
+  }
+
+  // ---- TAG MANAGEMENT ----
+
+  /// Union of user-managed tags and every tag currently present on transactions (case-insensitive dedup, sorted).
+  List<String> get allTags {
+    final byLower = <String, String>{};
+    for (final raw in managedTags) {
+      for (final tg in parseTags(raw)) {
+        byLower.putIfAbsent(tg.toLowerCase(), () => tg);
+      }
+    }
+    for (final tx in transactions) {
+      if (tx.tag.isEmpty) continue;
+      for (final tg in parseTags(tx.tag)) {
+        byLower.putIfAbsent(tg.toLowerCase(), () => tg);
+      }
+    }
+    final list = byLower.values.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return list;
+  }
+
+  /// Returns entry count, total expense, and total income keyed by canonical tag name from [allTags].
+  Map<String, ({int count, double expense, double income})> tagStats() {
+    final canonical = {for (final tg in allTags) tg.toLowerCase(): tg};
+    final counts = <String, int>{};
+    final exps = <String, double>{};
+    final incs = <String, double>{};
+
+    for (final tx in transactions) {
+      if (tx.tag.isEmpty) continue;
+      for (final raw in parseTags(tx.tag)) {
+        final key = canonical[raw.toLowerCase()] ?? raw;
+        counts[key] = (counts[key] ?? 0) + 1;
+        if (tx.type == TxnType.expense) {
+          exps[key] = (exps[key] ?? 0) + tx.amount;
+        } else if (tx.type == TxnType.income) {
+          incs[key] = (incs[key] ?? 0) + tx.amount;
+        } else if (tx.fee > 0) {
+          exps[key] = (exps[key] ?? 0) + tx.fee;
+        }
+      }
+    }
+
+    return {
+      for (final tg in allTags)
+        tg: (count: counts[tg] ?? 0, expense: exps[tg] ?? 0, income: incs[tg] ?? 0),
+    };
+  }
+
+  Future<void> _persistManagedTags() async {
+    await _prefs?.setStringList('managed_tags', managedTags);
+  }
+
+  Future<void> addTag(String rawName) async {
+    final clean = rawName.trim().replaceFirst(RegExp(r'^#+'), '').trim();
+    if (clean.isEmpty) return;
+    if (managedTags.any((t) => t.toLowerCase() == clean.toLowerCase())) return;
+    managedTags.add(clean);
+    managedTags.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    await _persistManagedTags();
+    notifyListeners();
+  }
+
+  /// Renames [oldName] to [newName] (or merges into [newName] if it already exists) across
+  /// `managedTags` and every transaction atomically. Returns the number of updated transactions.
+  Future<int> renameTag(String oldName, String newName) async {
+    final oldLower = oldName.trim().toLowerCase();
+    final cleanNew = newName.trim().replaceFirst(RegExp(r'^#+'), '').trim();
+    if (oldLower.isEmpty || cleanNew.isEmpty) return 0;
+
+    final updates = <String, String>{};
+    for (final tx in transactions) {
+      if (tx.tag.isEmpty) continue;
+      final list = parseTags(tx.tag);
+      if (!list.any((t) => t.toLowerCase() == oldLower)) continue;
+      final replaced = list.map((t) => t.toLowerCase() == oldLower ? cleanNew : t);
+      updates[tx.id] = joinTags(replaced);
+    }
+
+    if (updates.isNotEmpty) {
+      await _db.updateTransactionTagsBatch(updates);
+    }
+
+    managedTags.removeWhere((t) => t.toLowerCase() == oldLower);
+    if (!managedTags.any((t) => t.toLowerCase() == cleanNew.toLowerCase())) {
+      managedTags.add(cleanNew);
+    }
+    managedTags.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    await _persistManagedTags();
+
+    // Update any active tag filter referencing oldName.
+    if (activeListFilter.tags.any((t) => t.toLowerCase() == oldLower)) {
+      final nextFilterTags = parseTags(
+        activeListFilter.tags.map((t) => t.toLowerCase() == oldLower ? cleanNew : t).join(','),
+      );
+      activeListFilter = activeListFilter.copyWith(tags: nextFilterTags);
+    }
+
+    await reloadAll();
+    return updates.length;
+  }
+
+  /// Deletes [name] from `managedTags` and strips it from every transaction (without deleting transactions).
+  Future<int> deleteTag(String name) async {
+    final lower = name.trim().toLowerCase();
+    if (lower.isEmpty) return 0;
+
+    final updates = <String, String>{};
+    for (final tx in transactions) {
+      if (tx.tag.isEmpty) continue;
+      final list = parseTags(tx.tag);
+      if (!list.any((t) => t.toLowerCase() == lower)) continue;
+      updates[tx.id] = joinTags(list.where((t) => t.toLowerCase() != lower));
+    }
+
+    if (updates.isNotEmpty) {
+      await _db.updateTransactionTagsBatch(updates);
+    }
+
+    managedTags.removeWhere((t) => t.toLowerCase() == lower);
+    await _persistManagedTags();
+
+    if (activeListFilter.tags.any((t) => t.toLowerCase() == lower)) {
+      final nextTags = activeListFilter.tags.where((t) => t.toLowerCase() != lower).toList();
+      activeListFilter = activeListFilter.copyWith(tags: nextTags);
+    }
+
+    await reloadAll();
+    return updates.length;
+  }
+
+  Future<void> setTwoColumnAccountPicker(bool val) async {
+    twoColumnAccountPicker = val;
+    await _prefs?.setBool('two_col_acc_picker', val);
+    notifyListeners();
+  }
+
+  Future<void> setTwoColumnCategoryPicker(bool val) async {
+    twoColumnCategoryPicker = val;
+    await _prefs?.setBool('two_col_cat_picker', val);
+    notifyListeners();
+  }
+
+  Future<void> setTxHeaderExpanded(bool val) async {
+    txHeaderExpanded = val;
+    await _prefs?.setBool('tx_header_expanded', val);
+    notifyListeners();
+  }
+
+  Future<void> setTxBarShowIncome(bool val) async {
+    txBarShowIncome = val;
+    await _prefs?.setBool('tx_bar_show_income', val);
+    notifyListeners();
+  }
+
+  Future<void> setTxBarShowExpense(bool val) async {
+    txBarShowExpense = val;
+    await _prefs?.setBool('tx_bar_show_expense', val);
+    notifyListeners();
+  }
+
+  bool isGroupCollapsed(String groupKey) => collapsedAccountGroups.contains(groupKey);
+
+  Future<void> toggleGroupCollapsed(String groupKey) async {
+    if (collapsedAccountGroups.contains(groupKey)) {
+      collapsedAccountGroups.remove(groupKey);
+    } else {
+      collapsedAccountGroups.add(groupKey);
+    }
+    await _prefs?.setStringList('collapsed_account_groups', collapsedAccountGroups.toList());
+    notifyListeners();
+  }
+
+  void requestResetTransToToday() {
+    selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
+    transResetTick++;
+    notifyListeners();
+  }
+
+  void requestResetStatsToToday() {
+    selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
+    statsResetTick++;
+    notifyListeners();
+  }
+
+  void setActiveListFilter(TxFilter filter) {
+    activeListFilter = filter;
+    notifyListeners();
+  }
+
+  Future<void> reorderCategories(TxnType type, List<Category> reordered) async {
+    for (var i = 0; i < reordered.length; i++) {
+      await _db.upsertCategory(reordered[i].copyWith(sortOrder: i));
+    }
+    await reloadAll();
+  }
+
+  List<({String label, double amount})> sixMonthCategoryTrend(String categoryId, TxnType type) {
+    const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final now = selectedMonth;
+    return List.generate(6, (i) {
+      final m = DateTime(now.year, now.month - (5 - i));
+      final (s, e) = monthCycleWindow(m.year, m.month, monthStartDay);
+      double total = 0;
+      for (final t in transactionsInRange(s, e)) {
+        if (t.type == type && (t.categoryId ?? 'other') == categoryId) total += t.amount;
+      }
+      return (label: names[m.month - 1], amount: total);
+    });
+  }
+
+  /// Monthly trend bars for a category, optionally filtered to a set of subcategories.
+  List<({DateTime month, String label, double amount})> monthlyTrendForCategory({
+    required String categoryId,
+    required TxnType type,
+    required DateTime anchorMonth,
+    int months = 6,
+    Set<String> subcategories = const {},
+  }) {
+    const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final filterSubs = subcategories.isNotEmpty;
+    return List.generate(months, (i) {
+      final m = DateTime(anchorMonth.year, anchorMonth.month - (months - 1 - i));
+      final (s, e) = monthCycleWindow(m.year, m.month, monthStartDay);
+      double total = 0;
+      for (final t in transactionsInRange(s, e)) {
+        if (t.type != type || (t.categoryId ?? 'other') != categoryId) continue;
+        if (filterSubs && !subcategories.contains(t.subcategory ?? 'General')) continue;
+        total += t.amount;
+      }
+      return (month: m, label: names[m.month - 1], amount: total);
+    });
+  }
+
+  /// Daily bar series for a category (supports scrubbing & historical scrolling).
+  List<({DateTime date, String label, double amount})> dailyBarsForCategory({
+    required String categoryId,
+    required TxnType type,
+    required DateTime endDate,
+    int days = 30,
+    Set<String> subcategories = const {},
+  }) {
+    final end = DateTime(endDate.year, endDate.month, endDate.day);
+    final start = end.subtract(Duration(days: days - 1));
+    final byDay = <String, double>{};
+    final filterSubs = subcategories.isNotEmpty;
+    for (final t in transactions) {
+      if (t.type != type || (t.categoryId ?? 'other') != categoryId) continue;
+      if (filterSubs && !subcategories.contains(t.subcategory ?? 'General')) continue;
+      final d = DateTime(t.date.year, t.date.month, t.date.day);
+      if (d.isBefore(start) || d.isAfter(end)) continue;
+      final k = '${d.year}-${d.month}-${d.day}';
+      byDay[k] = (byDay[k] ?? 0) + t.amount;
+    }
+    return List.generate(days, (i) {
+      final d = start.add(Duration(days: i));
+      final k = '${d.year}-${d.month}-${d.day}';
+      return (
+        date: d,
+        label: DateFormat('d MMM').format(d),
+        amount: byDay[k] ?? 0,
+      );
+    });
+  }
+
+  List<Txn> transactionsForAccount(String accountId) {
+    return transactions
+        .where((t) => t.accountId == accountId || t.toAccountId == accountId)
+        .toList();
+  }
+
+  List<Category> categoriesFor(TxnType type) =>
+      categories.where((c) => c.type == type).toList();
+
+  double budgetSpent(Budget b) {
+    final list = activeMonthTxns;
+    if (b.categoryId == null) return totalsFor(list).expense;
+    return list
+        .where((t) =>
+            t.type == TxnType.expense &&
+            t.categoryId == b.categoryId &&
+            (b.subcategory == null || t.subcategory == b.subcategory))
+        .fold<double>(0, (acc, t) => acc + t.amount);
+  }
+
+  // ---- MUTATIONS WITH UNDO ----
+  Future<void> addTransaction(Txn tx) async {
+    await _db.insertTransaction(tx);
+    await reloadAll();
+  }
+
+  Future<void> updateTransaction(Txn oldTx, Txn newTx) async {
+    await _db.updateTransaction(oldTx, newTx);
+    await reloadAll();
+  }
+
+  Future<void> deleteTransaction(Txn tx, {bool withUndo = true}) async {
+    await _db.deleteTransaction(tx);
+    await reloadAll();
+    if (withUndo) {
+      final label = tx.note.isNotEmpty
+          ? 'Deleted "${tx.note}"'
+          : 'Deleted ${fmt(tx.amount, allowHide: false)} entry';
+      registerUndo(
+        label: label,
+        onUndo: () async {
+          await _db.insertTransaction(tx);
+          await reloadAll();
+        },
+      );
+    }
+  }
+
+  /// Atomically deletes multiple selected transactions and registers a single 30s Undo for the whole batch.
+  Future<void> deleteTransactionsBatch(List<Txn> list, {bool withUndo = true}) async {
+    if (list.isEmpty) return;
+    final snapshot = List<Txn>.from(list);
+    await _db.deleteTransactionsBatch(snapshot);
+    await reloadAll();
+    if (withUndo) {
+      final label = snapshot.length == 1
+          ? (snapshot.first.note.isNotEmpty
+              ? 'Deleted "${snapshot.first.note}"'
+              : 'Deleted 1 entry')
+          : 'Deleted ${snapshot.length} entries';
+      registerUndo(
+        label: label,
+        onUndo: () async {
+          await _db.restoreTransactionsBatch(snapshot);
+          await reloadAll();
+        },
+      );
+    }
+  }
+
+  Future<void> toggleStarred(Txn tx) async {
+    final updated = tx.copyWith(isStarred: !tx.isStarred);
+    await _db.updateTransaction(tx, updated);
+    await reloadAll();
+  }
+
+  Future<void> saveAccount(Account a) async {
+    await _db.upsertAccount(a);
+    await reloadAll();
+  }
+
+  Future<void> setDefaultVerifyValidDays(int days) async {
+    defaultVerifyValidDays = days.clamp(1, 365);
+    await _prefs?.setInt('default_verify_valid_days', defaultVerifyValidDays);
+    notifyListeners();
+  }
+
+  Future<void> markAccountVerified(Account a) async {
+    final updated = a.copyWith(lastVerifiedAt: DateTime.now());
+    await _db.upsertAccount(updated);
+    await reloadAll();
+  }
+
+  Future<void> clearAccountVerification(Account a) async {
+    final updated = a.copyWith(clearLastVerifiedAt: true);
+    await _db.upsertAccount(updated);
+    await reloadAll();
+  }
+
+  Future<void> setAccountVerifyValidDays(Account a, int? days) async {
+    final updated = days == null
+        ? a.copyWith(clearVerifyValidDays: true)
+        : a.copyWith(verifyValidDays: days.clamp(1, 365));
+    await _db.upsertAccount(updated);
+    await reloadAll();
+  }
+
+  /// Formats a primary-currency balance in an account's native currency/unit (e.g. Reward Points `PTS`).
+  String fmtNativeFromPrimary(double primaryAmount, String currencyCode, {bool allowHide = true}) {
+    if (allowHide && hideBalances) return '${symbolForCurrency(currencyCode)}•••••';
+    final rate = rateToPrimaryFor(currencyCode);
+    final nativeVal = rate > 0 ? primaryAmount / rate : primaryAmount;
+    final sym = symbolForCurrency(currencyCode);
+    final whole = (nativeVal - nativeVal.roundToDouble()).abs() < 0.01;
+    final numStr = NumberFormat(whole ? '#,##0' : '#,##0.00', 'en_US').format(nativeVal.abs());
+    return '${nativeVal < -0.005 ? '-' : ''}$numStr $sym';
+  }
+
+  Future<void> setAccountDisabled(Account a, bool disabled, {bool withUndo = true}) async {
+    final updated = a.copyWith(isDisabled: disabled);
+    await _db.upsertAccount(updated);
+    await reloadAll();
+    if (disabled && withUndo) {
+      registerUndo(
+        label: 'Disabled "${a.name}"',
+        onUndo: () async {
+          await _db.upsertAccount(a);
+          await reloadAll();
+        },
+      );
+    }
+  }
+
+  Future<void> deleteAccount(String id, {bool withUndo = true}) async {
+    final snapshot = accountMap[id];
+    await _db.deleteAccount(id);
+    await reloadAll();
+    if (withUndo && snapshot != null) {
+      registerUndo(
+        label: 'Deleted "${snapshot.name}"',
+        onUndo: () async {
+          await _db.upsertAccount(snapshot);
+          await reloadAll();
+        },
+      );
+    }
+  }
+
+  Future<void> saveCategory(Category c) async {
+    await _db.upsertCategory(c);
+    await reloadAll();
+  }
+
+  Future<void> deleteCategory(String id, {bool withUndo = true}) async {
+    final snapshot = categoryMap[id];
+    await _db.deleteCategory(id);
+    await reloadAll();
+    if (withUndo && snapshot != null) {
+      registerUndo(
+        label: 'Deleted "${snapshot.name}"',
+        onUndo: () async {
+          await _db.upsertCategory(snapshot);
+          await reloadAll();
+        },
+      );
+    }
+  }
+
+  Future<void> saveBudget(Budget b) async {
+    await _db.upsertBudget(b);
+    await reloadAll();
+  }
+
+  Future<void> deleteBudget(String id, {bool withUndo = true}) async {
+    final snapshot = budgets.where((b) => b.id == id).firstOrNull;
+    await _db.deleteBudget(id);
+    await reloadAll();
+    if (withUndo && snapshot != null) {
+      registerUndo(
+        label: 'Deleted budget',
+        onUndo: () async {
+          await _db.upsertBudget(snapshot);
+          await reloadAll();
+        },
+      );
+    }
+  }
+
+  Future<void> saveRecurringRule(RecurringRule r) async {
+    await _db.upsertRecurringRule(r);
+    await reloadAll();
+  }
+
+  Future<void> deleteRecurringRule(String id, {bool withUndo = true}) async {
+    final snapshot = recurringRules.where((r) => r.id == id).firstOrNull;
+    await _db.deleteRecurringRule(id);
+    await reloadAll();
+    if (withUndo && snapshot != null) {
+      registerUndo(
+        label: 'Deleted "${snapshot.title}"',
+        onUndo: () async {
+          await _db.upsertRecurringRule(snapshot);
+          await reloadAll();
+        },
+      );
+    }
+  }
+
+  Future<int> processDueRecurring() async {
+    final now = DateTime.now();
+    int generated = 0;
+    for (final rule in List<RecurringRule>.from(recurringRules)) {
+      if (!rule.isActive) continue;
+      var due = rule.nextDueDate;
+      var updated = false;
+      int safety = 0;
+      while (!due.isAfter(now) && safety < 24) {
+        if (rule.endDate != null && due.isAfter(rule.endDate!)) break;
+        final tx = Txn(
+          id: generateId('rec_tx'),
+          type: rule.type,
+          amount: rule.amount,
+          accountId: rule.accountId,
+          toAccountId: rule.toAccountId,
+          fee: rule.fee,
+          categoryId: rule.categoryId,
+          subcategory: rule.subcategory,
+          date: due,
+          note: rule.note.isEmpty ? rule.title : rule.note,
+          isRecurringInstance: true,
+          recurringRuleId: rule.id,
+        );
+        await _db.insertTransaction(tx);
+        generated++;
+        due = nextRecurringDate(due, rule.frequency, monthDays: rule.monthDays);
+        updated = true;
+        safety++;
+      }
+      if (updated) {
+        await _db.upsertRecurringRule(rule.copyWith(nextDueDate: due));
+      }
+    }
+    if (generated > 0) await reloadAll();
+    return generated;
+  }
+
+  Future<void> triggerRecurringNow(RecurringRule rule) async {
+    final now = DateTime.now();
+    final tx = Txn(
+      id: generateId('rec_tx'),
+      type: rule.type,
+      amount: rule.amount,
+      accountId: rule.accountId,
+      toAccountId: rule.toAccountId,
+      fee: rule.fee,
+      categoryId: rule.categoryId,
+      subcategory: rule.subcategory,
+      date: now,
+      note: rule.note.isEmpty ? rule.title : rule.note,
+      isRecurringInstance: true,
+      recurringRuleId: rule.id,
+    );
+    await _db.insertTransaction(tx);
+    await _db.upsertRecurringRule(
+      rule.copyWith(nextDueDate: nextRecurringDate(rule.nextDueDate, rule.frequency, monthDays: rule.monthDays)),
+    );
+    await reloadAll();
+  }
+
+  Future<void> saveBookmark(Bookmark bm) async {
+    await _db.upsertBookmark(bm);
+    await reloadAll();
+  }
+
+  Future<void> deleteBookmark(String id, {bool withUndo = true}) async {
+    final snapshot = bookmarks.where((b) => b.id == id).firstOrNull;
+    await _db.deleteBookmark(id);
+    await reloadAll();
+    if (withUndo && snapshot != null) {
+      registerUndo(
+        label: 'Deleted "${snapshot.label}"',
+        onUndo: () async {
+          await _db.upsertBookmark(snapshot);
+          await reloadAll();
+        },
+      );
+    }
+  }
+
+  Future<void> quickLogBookmark(Bookmark bm) async {
+    final tx = Txn(
+      id: generateId('tx'),
+      type: bm.type,
+      amount: bm.amount,
+      accountId: bm.accountId,
+      toAccountId: bm.toAccountId,
+      categoryId: bm.categoryId,
+      subcategory: bm.subcategory,
+      date: DateTime.now(),
+      note: bm.note.isEmpty ? bm.label : bm.note,
+    );
+    await addTransaction(tx);
+  }
+
+  Future<void> saveQuickNote(QuickNote note) async {
+    await _db.upsertQuickNote(note);
+    await reloadAll();
+  }
+
+  Future<void> deleteQuickNote(String id, {bool withUndo = true}) async {
+    final snapshot = quickNotes.where((n) => n.id == id).firstOrNull;
+    await _db.deleteQuickNote(id);
+    await reloadAll();
+    if (withUndo && snapshot != null) {
+      registerUndo(
+        label: 'Deleted note "${snapshot.title}"',
+        onUndo: () async {
+          await _db.upsertQuickNote(snapshot);
+          await reloadAll();
+        },
+      );
+    }
+  }
+
+  Future<void> clearToFreshWorkspace() async {
+    await _db.resetToEmpty();
+    await dismissSampleBanner();
+    dismissUndo();
+    await reloadAll();
+  }
+
+  Future<void> loadSampleWorkspace() async {
+    await _db.reloadSampleData();
+    showSampleBanner = true;
+    await _prefs?.setBool('show_sample_banner', true);
+    dismissUndo();
+    await reloadAll();
+  }
+
+  Future<void> importExcelReplace(MoneyManagerImportResult res) async {
+    await _db.replaceWithImportedData(res);
+    if (kDefaultCurrencies.any((c) => c.code == res.currencyCode)) {
+      primaryCurrency = res.currencyCode;
+      await _prefs?.setString('currency', primaryCurrency);
+    }
+    showSampleBanner = false;
+    await _prefs?.setBool('show_sample_banner', false);
+    dismissUndo();
+    if (res.latestDate != null) {
+      selectedMonth = DateTime(res.latestDate!.year, res.latestDate!.month);
+    }
+    await reloadAll();
+  }
+
+  Future<({int accountsAdded, int categoriesAdded, int transactionsAdded, int duplicatesSkipped})>
+      importExcelMerge(MoneyManagerImportResult res) async {
+    final stats = await _db.mergeImportedData(res);
+    showSampleBanner = false;
+    await _prefs?.setBool('show_sample_banner', false);
+    await reloadAll();
+    return stats;
+  }
+
+  /// Serializes all Ledgr settings & metadata (excluding biometric toggle so cross-device restore never locks you out).
+  Map<String, String> buildFullBackupSettings() => {
+        'theme': themeChoice.name,
+        'swipe_mode': swipeMode.name,
+        'currency': primaryCurrency,
+        'indian_grouping': indianGrouping ? '1' : '0',
+        'month_start_day': monthStartDay.toString(),
+        'hide_balances': hideBalances ? '1' : '0',
+        'two_col_acc_picker': twoColumnAccountPicker ? '1' : '0',
+        'two_col_cat_picker': twoColumnCategoryPicker ? '1' : '0',
+        'tx_header_expanded': txHeaderExpanded ? '1' : '0',
+        'tx_bar_show_income': txBarShowIncome ? '1' : '0',
+        'tx_bar_show_expense': txBarShowExpense ? '1' : '0',
+        'account_group_order': jsonEncode(accountGroupOrder),
+        'collapsed_account_groups': jsonEncode(collapsedAccountGroups.toList()),
+        'custom_account_groups': jsonEncode(customAccountGroups.map((g) => g.toJson()).toList()),
+        'custom_currencies': jsonEncode(customCurrencies.map((c) => c.toJson()).toList()),
+        'managed_tags': jsonEncode(managedTags),
+      };
+
+  /// Non-destructively imports a Money Manager SQLite backup:
+  /// - Preserves Ledgr-only settings (OLED theme, biometric lock, swipe mode, picker layout, last defaults).
+  /// - Preserves Ledgr-only customization on matched entities (logos, skins, colors, icons, sub-icons, thresholds, receipts).
+  /// - Merges custom account types & custom currencies without removing existing Ledgr ones.
+  Future<
+      ({
+        int accountsMerged,
+        int accountsAdded,
+        int categoriesMerged,
+        int categoriesAdded,
+        int transactionsAdded,
+        int transactionsUpdated,
+        int budgetsUpserted,
+        int recurringUpserted,
+        int notesUpserted,
+      })> importMoneyManagerSqlite(MoneyManagerSqliteData data) async {
+    final p = _prefs;
+
+    // 1. Merge custom account groups (preserving any existing Ledgr custom types)
+    final existingGroupKeys = {for (final g in customAccountGroups) g.storageKey};
+    for (final cg in data.customAccountGroups) {
+      if (!existingGroupKeys.contains(cg.storageKey)) {
+        customAccountGroups.add(cg);
+        existingGroupKeys.add(cg.storageKey);
+      }
+    }
+    await p?.setString(
+      'custom_account_groups',
+      jsonEncode(customAccountGroups.map((g) => g.toJson()).toList()),
+    );
+
+    // 2. Merge group order (adopt MM order for imported groups while retaining Ledgr-only groups at end)
+    final nextOrder = <String>[];
+    for (final k in data.accountGroupOrder) {
+      if (!nextOrder.contains(k)) nextOrder.add(k);
+    }
+    for (final k in accountGroupOrder) {
+      if (!nextOrder.contains(k)) nextOrder.add(k);
+    }
+    accountGroupOrder = nextOrder;
+    _ensureGroupOrderComplete();
+    await p?.setStringList('account_group_order', accountGroupOrder);
+
+    // 3. Merge custom currencies (keep existing Ledgr rate overrides unless currency is new)
+    final existingCodes = {for (final c in customCurrencies) c.code.toUpperCase()};
+    for (final cc in data.customCurrencies) {
+      if (!existingCodes.contains(cc.code.toUpperCase())) {
+        customCurrencies.add(cc);
+        existingCodes.add(cc.code.toUpperCase());
+      }
+    }
+    await p?.setString(
+      'custom_currencies',
+      jsonEncode(customCurrencies.map((c) => c.toJson()).toList()),
+    );
+
+    // 4. Smart DB merge (preserves all Ledgr-only entity metadata)
+    final stats = await _db.mergeMoneyManagerSqlite(data);
+    showSampleBanner = false;
+    await p?.setBool('show_sample_banner', false);
+    dismissUndo();
+    await reloadAll();
+    return stats;
+  }
+
+  Future<LedgrFullBackupData> importFullSqliteBackup(
+    String tempPath, {
+    Map<String, String> receiptPathMap = const {},
+  }) async {
+    final res = await _db.importFullSqliteBackup(tempPath, receiptPathMap: receiptPathMap);
+    await _applyBackupSettings(res.data);
+    return res.data;
+  }
+
+  LedgrFullBackupData buildFullBackupData() {
+    return LedgrFullBackupData(
+      accounts: accounts,
+      categories: categories,
+      transactions: transactions,
+      budgets: budgets,
+      recurringRules: recurringRules,
+      bookmarks: bookmarks,
+      quickNotes: quickNotes,
+      customAccountGroups: customAccountGroups,
+      settings: buildFullBackupSettings(),
+    );
+  }
+
+  Future<void> importFullBackup(LedgrFullBackupData data) async {
+    await _db.replaceWithFullBackup(data);
+    await _applyBackupSettings(data);
+  }
+
+  Future<void> _applyBackupSettings(LedgrFullBackupData data) async {
+    final p = _prefs;
+    if (data.customAccountGroups.isNotEmpty) {
+      customAccountGroups = List<CustomAccountGroup>.from(data.customAccountGroups);
+      await p?.setString(
+        'custom_account_groups',
+        jsonEncode(customAccountGroups.map((g) => g.toJson()).toList()),
+      );
+    }
+
+    final s = data.settings;
+    if (s.containsKey('custom_account_groups')) {
+      try {
+        final decoded = jsonDecode(s['custom_account_groups']!) as List;
+        customAccountGroups = decoded
+            .map((e) => CustomAccountGroup.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList();
+        await p?.setString(
+          'custom_account_groups',
+          jsonEncode(customAccountGroups.map((g) => g.toJson()).toList()),
+        );
+      } catch (_) {}
+    }
+    if (s.containsKey('custom_currencies')) {
+      try {
+        final decoded = jsonDecode(s['custom_currencies']!) as List;
+        customCurrencies = decoded
+            .map((e) => CustomCurrency.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList();
+        await p?.setString(
+          'custom_currencies',
+          jsonEncode(customCurrencies.map((c) => c.toJson()).toList()),
+        );
+      } catch (_) {}
+    }
+    if (s.containsKey('theme')) {
+      themeChoice = AppThemeChoice.values.firstWhere(
+        (e) => e.name == s['theme'],
+        orElse: () => themeChoice,
+      );
+      await p?.setString('theme', themeChoice.name);
+    }
+    if (s.containsKey('swipe_mode')) {
+      swipeMode = SwipeMode.values.firstWhere(
+        (e) => e.name == s['swipe_mode'],
+        orElse: () => swipeMode,
+      );
+      await p?.setString('swipe_mode', swipeMode.name);
+    }
+    if (s.containsKey('currency') && s['currency']!.isNotEmpty) {
+      primaryCurrency = s['currency']!;
+      await p?.setString('currency', primaryCurrency);
+    }
+    if (s.containsKey('default_verify_valid_days')) {
+      final parsedDays = int.tryParse(s['default_verify_valid_days'] ?? '');
+      if (parsedDays != null && parsedDays >= 1) {
+        defaultVerifyValidDays = parsedDays.clamp(1, 365);
+        await p?.setInt('default_verify_valid_days', defaultVerifyValidDays);
+      }
+    }
+    if (s.containsKey('indian_grouping')) {
+      indianGrouping = s['indian_grouping'] == '1';
+      await p?.setBool('indian_grouping', indianGrouping);
+    }
+    if (s.containsKey('month_start_day')) {
+      monthStartDay = (int.tryParse(s['month_start_day']!) ?? monthStartDay).clamp(1, 28);
+      await p?.setInt('month_start_day', monthStartDay);
+    }
+    if (s.containsKey('hide_balances')) {
+      hideBalances = s['hide_balances'] == '1';
+      await p?.setBool('hide_balances', hideBalances);
+    }
+    if (s.containsKey('two_col_acc_picker')) {
+      twoColumnAccountPicker = s['two_col_acc_picker'] == '1';
+      await p?.setBool('two_col_acc_picker', twoColumnAccountPicker);
+    }
+    if (s.containsKey('two_col_cat_picker')) {
+      twoColumnCategoryPicker = s['two_col_cat_picker'] == '1';
+      await p?.setBool('two_col_cat_picker', twoColumnCategoryPicker);
+    }
+    if (s.containsKey('tx_header_expanded')) {
+      txHeaderExpanded = s['tx_header_expanded'] == '1';
+      await p?.setBool('tx_header_expanded', txHeaderExpanded);
+    }
+    if (s.containsKey('tx_bar_show_income')) {
+      txBarShowIncome = s['tx_bar_show_income'] == '1';
+      await p?.setBool('tx_bar_show_income', txBarShowIncome);
+    }
+    if (s.containsKey('tx_bar_show_expense')) {
+      txBarShowExpense = s['tx_bar_show_expense'] == '1';
+      await p?.setBool('tx_bar_show_expense', txBarShowExpense);
+    }
+    if (s.containsKey('account_group_order')) {
+      try {
+        accountGroupOrder = List<String>.from(jsonDecode(s['account_group_order']!) as List);
+      } catch (_) {}
+    }
+    if (s.containsKey('collapsed_account_groups')) {
+      try {
+        collapsedAccountGroups = Set<String>.from(jsonDecode(s['collapsed_account_groups']!) as List);
+        await p?.setStringList('collapsed_account_groups', collapsedAccountGroups.toList());
+      } catch (_) {}
+    }
+    if (s.containsKey('managed_tags')) {
+      try {
+        managedTags = parseTags((jsonDecode(s['managed_tags']!) as List).join(','));
+        await p?.setStringList('managed_tags', managedTags);
+      } catch (_) {}
+    }
+    _ensureGroupOrderComplete();
+    await p?.setStringList('account_group_order', accountGroupOrder);
+
+    showSampleBanner = false;
+    await p?.setBool('show_sample_banner', false);
+    dismissUndo();
+    await reloadAll();
+  }
+
+  @override
+  void dispose() {
+    _undoTimer?.cancel();
+    super.dispose();
+  }
+}
