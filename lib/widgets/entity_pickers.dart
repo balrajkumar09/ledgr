@@ -89,7 +89,7 @@ class _AccountPickerBodyState extends State<_AccountPickerBody> {
 
         return SafeArea(
           child: Container(
-            height: MediaQuery.of(context).size.height * 0.62,
+            height: MediaQuery.of(context).size.height * 0.50,
             padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
             child: Column(
               children: [
@@ -602,7 +602,7 @@ class _CategoryPickerBodyState extends State<_CategoryPickerBody> {
 
         return SafeArea(
           child: Container(
-            height: MediaQuery.of(context).size.height * 0.66,
+            height: MediaQuery.of(context).size.height * 0.50,
             padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
             child: Column(
               children: [

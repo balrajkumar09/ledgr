@@ -101,6 +101,8 @@ class _AddTxSheetState extends State<AddTxSheet> {
   late final TextEditingController _noteTitleCtrl;
   late final TextEditingController _noteBodyCtrl;
   late final TextEditingController _feeCtrl;
+  final FocusNode _noteFocus = FocusNode();
+  final FocusNode _descFocus = FocusNode();
   final LayerLink _noteLayerLink = LayerLink();
   OverlayEntry? _noteOverlay;
   List<String> _noteSuggestions = const [];
@@ -312,6 +314,8 @@ class _AddTxSheetState extends State<AddTxSheet> {
     _noteTitleCtrl.dispose();
     _noteBodyCtrl.dispose();
     _feeCtrl.dispose();
+    _noteFocus.dispose();
+    _descFocus.dispose();
     super.dispose();
   }
 
@@ -882,6 +886,65 @@ class _AddTxSheetState extends State<AddTxSheet> {
               const SizedBox(height: 8),
               Container(width: 36, height: 4, decoration: BoxDecoration(color: p.borderStrong, borderRadius: BorderRadius.circular(2))),
 
+              // Top Quick Toolbar moved ABOVE amount (saves vertical space for one-hand reachability)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 4, 10, 0),
+                child: Row(
+                  children: [
+                    Text(
+                      isNoteMode
+                          ? 'ADD NOTE FOR DATE'
+                          : (widget.existing != null
+                              ? 'EDIT'
+                              : (widget.prefillTemplate != null ? 'COPY' : 'NEW')),
+                      style: microLabel(p.textTertiary, size: 9.5),
+                    ),
+                    const Spacer(),
+                    if (!isNoteMode) ...[
+                      _toolIconBtn(p: p, icon: Icons.collections_bookmark_rounded, tooltip: 'Find bookmarked templates', color: p.accent, onTap: _openBookmarks),
+                      _toolIconBtn(
+                        p: p,
+                        icon: _isStarred ? Icons.star_rounded : Icons.star_border_rounded,
+                        tooltip: _isStarred ? 'Starred (saved)' : 'Star this transaction',
+                        color: _isStarred ? p.warning : p.textSecondary,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(() => _isStarred = !_isStarred);
+                        },
+                      ),
+                      if (widget.existing == null)
+                        _toolIconBtn(
+                          p: p,
+                          icon: _saveAsBookmark ? Icons.bookmark_added_rounded : Icons.bookmark_add_outlined,
+                          tooltip: _saveAsBookmark ? 'Will save as template' : 'Save as quick template',
+                          color: _saveAsBookmark ? p.income : p.textSecondary,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            setState(() => _saveAsBookmark = !_saveAsBookmark);
+                          },
+                        ),
+                    ] else
+                      _toolIconBtn(
+                        p: p,
+                        icon: _notePinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
+                        tooltip: 'Pin note',
+                        color: _notePinned ? p.warning : p.textSecondary,
+                        onTap: () => setState(() => _notePinned = !_notePinned),
+                      ),
+                    _toolIconBtn(
+                      p: p,
+                      icon: Icons.close_rounded,
+                      tooltip: 'Close',
+                      color: p.textSecondary,
+                      onTap: () {
+                        _removeNoteOverlay();
+                        Navigator.pop(context);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+
               if (!isNoteMode)
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
@@ -893,7 +956,7 @@ class _AddTxSheetState extends State<AddTxSheet> {
                   child: Container(
                     width: double.infinity,
                     color: Colors.transparent,
-                    padding: const EdgeInsets.fromLTRB(18, 10, 18, 4),
+                    padding: const EdgeInsets.fromLTRB(18, 2, 18, 4),
                     child: Column(
                       children: [
                         Row(
@@ -944,7 +1007,7 @@ class _AddTxSheetState extends State<AddTxSheet> {
                                   _expr.isEmpty ? '0' : _expr,
                                   style: numericStyle(
                                     color: _expr.isEmpty ? p.textTertiary : (eval < 0 ? p.warning : p.textPrimary),
-                                    size: 38,
+                                    size: 36,
                                     weight: FontWeight.w800,
                                     letterSpacing: -1.2,
                                   ),
@@ -970,67 +1033,10 @@ class _AddTxSheetState extends State<AddTxSheet> {
               // Main Form Area
               Flexible(
                 child: SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(14, isNoteMode ? 10 : 4, 14, 10),
+                  padding: EdgeInsets.fromLTRB(14, isNoteMode ? 8 : 2, 14, 8),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Quick Toolbar
-                      Row(
-                        children: [
-                          Text(
-                            isNoteMode
-                                ? 'ADD NOTE FOR DATE'
-                                : (widget.existing != null
-                                    ? 'EDIT'
-                                    : (widget.prefillTemplate != null ? 'COPY' : 'NEW')),
-                            style: microLabel(p.textTertiary, size: 9.5),
-                          ),
-                          const Spacer(),
-                          if (!isNoteMode) ...[
-                            _toolIconBtn(p: p, icon: Icons.collections_bookmark_rounded, tooltip: 'Find bookmarked templates', color: p.accent, onTap: _openBookmarks),
-                            _toolIconBtn(
-                              p: p,
-                              icon: _isStarred ? Icons.star_rounded : Icons.star_border_rounded,
-                              tooltip: _isStarred ? 'Starred (saved)' : 'Star this transaction',
-                              color: _isStarred ? p.warning : p.textSecondary,
-                              onTap: () {
-                                HapticFeedback.selectionClick();
-                                setState(() => _isStarred = !_isStarred);
-                              },
-                            ),
-                            if (widget.existing == null)
-                              _toolIconBtn(
-                                p: p,
-                                icon: _saveAsBookmark ? Icons.bookmark_added_rounded : Icons.bookmark_add_outlined,
-                                tooltip: _saveAsBookmark ? 'Will save as template' : 'Save as quick template',
-                                color: _saveAsBookmark ? p.income : p.textSecondary,
-                                onTap: () {
-                                  HapticFeedback.selectionClick();
-                                  setState(() => _saveAsBookmark = !_saveAsBookmark);
-                                },
-                              ),
-                          ] else
-                            _toolIconBtn(
-                              p: p,
-                              icon: _notePinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
-                              tooltip: 'Pin note',
-                              color: _notePinned ? p.warning : p.textSecondary,
-                              onTap: () => setState(() => _notePinned = !_notePinned),
-                            ),
-                          _toolIconBtn(
-                            p: p,
-                            icon: Icons.close_rounded,
-                            tooltip: 'Close',
-                            color: p.textSecondary,
-                            onTap: () {
-                              _removeNoteOverlay();
-                              Navigator.pop(context);
-                            },
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-
                       // Mode Toggle Pill: Income | Expense | Transfer | Note
                       SlidingSegmentedPill<_EntryMode>(
                         values: widget.existing != null
@@ -1200,6 +1206,12 @@ class _AddTxSheetState extends State<AddTxSheet> {
                           link: _noteLayerLink,
                           child: TextField(
                             controller: _noteCtrl,
+                            focusNode: _noteFocus,
+                            textInputAction: TextInputAction.next,
+                            onSubmitted: (_) {
+                              _removeNoteOverlay();
+                              _descFocus.requestFocus();
+                            },
                             onTap: () {
                               setState(() => _showKeypad = false);
                               final matches = widget.ctrl.noteSuggestions(_noteCtrl.text);
@@ -1235,91 +1247,164 @@ class _AddTxSheetState extends State<AddTxSheet> {
                         ),
                         const SizedBox(height: 8),
 
-                        // Detail Description field
-                        TextField(
-                          controller: _descCtrl,
-                          onTap: () {
-                            _removeNoteOverlay();
-                            setState(() => _showKeypad = false);
-                          },
-                          maxLines: 2,
-                          minLines: 1,
-                          style: TextStyle(color: p.textPrimary, fontSize: 12.8),
-                          decoration: InputDecoration(
-                            hintText: 'Detail description (optional · extra context, order ID, split...)',
-                            hintStyle: TextStyle(color: p.textTertiary, fontSize: 12),
-                            prefixIcon: Icon(Icons.subject_rounded, color: p.textTertiary, size: 18),
-                            suffixIcon: _descCtrl.text.isNotEmpty
-                                ? IconButton(
-                                    icon: Icon(Icons.clear_rounded, size: 16, color: p.textTertiary),
-                                    onPressed: () {
-                                      _descCtrl.clear();
-                                      setState(() {});
-                                    },
-                                  )
-                                : null,
-                            filled: true,
-                            fillColor: p.surfaceElevated,
-                            isDense: true,
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: BorderSide(color: p.border)),
-                            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: BorderSide(color: p.border)),
-                            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: BorderSide(color: _modeColor, width: 1.4)),
-                          ),
-                          onChanged: (_) => setState(() {}),
+                        // Single-line Detail Description + inline Tag button on the same row!
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _descCtrl,
+                                focusNode: _descFocus,
+                                textInputAction: TextInputAction.done,
+                                onSubmitted: (_) => FocusScope.of(context).unfocus(),
+                                onTap: () {
+                                  _removeNoteOverlay();
+                                  setState(() => _showKeypad = false);
+                                },
+                                maxLines: 1,
+                                style: TextStyle(color: p.textPrimary, fontSize: 12.8),
+                                decoration: InputDecoration(
+                                  hintText: 'Detail description (optional)',
+                                  hintStyle: TextStyle(color: p.textTertiary, fontSize: 12),
+                                  prefixIcon: Icon(Icons.subject_rounded, color: p.textTertiary, size: 18),
+                                  suffixIcon: _descCtrl.text.isNotEmpty
+                                      ? IconButton(
+                                          icon: Icon(Icons.clear_rounded, size: 16, color: p.textTertiary),
+                                          onPressed: () {
+                                            _descCtrl.clear();
+                                            setState(() {});
+                                          },
+                                        )
+                                      : null,
+                                  filled: true,
+                                  fillColor: p.surfaceElevated,
+                                  isDense: true,
+                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: BorderSide(color: p.border)),
+                                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: BorderSide(color: p.border)),
+                                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: BorderSide(color: _modeColor, width: 1.4)),
+                                ),
+                                onChanged: (_) => setState(() {}),
+                              ),
+                            ),
+                            const SizedBox(width: 7),
+                            BouncyTap(
+                              scaleFactor: 0.94,
+                              onTap: () async {
+                                _removeNoteOverlay();
+                                FocusScope.of(context).unfocus();
+                                final picked = await showTagPickerSheet(
+                                  context,
+                                  ctrl: widget.ctrl,
+                                  initialSelected: _tags,
+                                  title: 'Add / Edit Tags',
+                                );
+                                if (picked != null && mounted) {
+                                  setState(() => _tags = picked);
+                                }
+                              },
+                              child: Container(
+                                height: 42,
+                                padding: const EdgeInsets.symmetric(horizontal: 11),
+                                decoration: BoxDecoration(
+                                  color: _tags.isNotEmpty
+                                      ? p.accent.withValues(alpha: 0.16)
+                                      : p.surfaceElevated,
+                                  borderRadius: BorderRadius.circular(13),
+                                  border: Border.all(
+                                    color: _tags.isNotEmpty
+                                        ? p.accent.withValues(alpha: 0.5)
+                                        : p.border,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.tag_rounded, size: 15, color: p.accent),
+                                    const SizedBox(width: 3),
+                                    Text(
+                                      _tags.isEmpty ? 'Tag' : '${_tags.length}',
+                                      style: TextStyle(
+                                        color: _tags.isNotEmpty ? p.accent : p.textSecondary,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 8),
 
-                        // Date Strip with Year + Today + Yesterday + Fee chip (for transfer)
-                        _dateStrip(p),
-
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              for (final tg in _tags)
-                                InputChip(
-                                  label: Text(
-                                    '#$tg',
-                                    style: TextStyle(color: p.accent, fontSize: 11.2, fontWeight: FontWeight.w700),
-                                  ),
-                                  backgroundColor: p.accent.withValues(alpha: 0.14),
-                                  side: BorderSide(color: p.accent.withValues(alpha: 0.35)),
-                                  deleteIconColor: p.accent,
-                                  visualDensity: VisualDensity.compact,
-                                  onDeleted: () {
-                                    HapticFeedback.selectionClick();
-                                    setState(() => _tags.remove(tg));
-                                  },
-                                ),
-                              ActionChip(
-                                avatar: Icon(Icons.tag_rounded, size: 14, color: p.accent),
-                                label: Text(
-                                  _tags.isEmpty ? 'Add Tag' : 'Tags',
-                                  style: TextStyle(color: p.textSecondary, fontSize: 11.2, fontWeight: FontWeight.w700),
-                                ),
-                                backgroundColor: p.surfaceElevated,
-                                side: BorderSide(color: p.border),
-                                visualDensity: VisualDensity.compact,
-                                onPressed: () async {
-                                  _removeNoteOverlay();
-                                  FocusScope.of(context).unfocus();
-                                  final picked = await showTagPickerSheet(
-                                    context,
-                                    ctrl: widget.ctrl,
-                                    initialSelected: _tags,
-                                    title: 'Add / Edit Tags',
-                                  );
-                                  if (picked != null && mounted) {
-                                    setState(() => _tags = picked);
-                                  }
+                        // Date Strip with inline right-pinned SAVE pill (zero extra vertical space!)
+                        Row(
+                          children: [
+                            Expanded(child: _dateStrip(p)),
+                            if (_showKeypad && widget.existing == null) ...[
+                              const SizedBox(width: 6),
+                              BouncyTap(
+                                scaleFactor: 0.93,
+                                onTap: () {
+                                  HapticFeedback.mediumImpact();
+                                  if (_hasOperator) _evaluate();
+                                  _save(keepOpen: false);
                                 },
+                                child: Container(
+                                  height: 32,
+                                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                                  decoration: BoxDecoration(
+                                    color: _modeColor,
+                                    borderRadius: BorderRadius.circular(11),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.check_rounded, size: 15, color: Colors.white),
+                                      SizedBox(width: 3),
+                                      Text(
+                                        'Save',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               ),
                             ],
-                          ),
+                          ],
                         ),
+
+                        // Show selected tags strip ONLY when tags are actually attached (saves space when empty!)
+                        if (_tags.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 7),
+                            child: Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                for (final tg in _tags)
+                                  InputChip(
+                                    label: Text(
+                                      '#$tg',
+                                      style: TextStyle(color: p.accent, fontSize: 11.2, fontWeight: FontWeight.w700),
+                                    ),
+                                    backgroundColor: p.accent.withValues(alpha: 0.14),
+                                    side: BorderSide(color: p.accent.withValues(alpha: 0.35)),
+                                    deleteIconColor: p.accent,
+                                    visualDensity: VisualDensity.compact,
+                                    onDeleted: () {
+                                      HapticFeedback.selectionClick();
+                                      setState(() => _tags.remove(tg));
+                                    },
+                                  ),
+                              ],
+                            ),
+                          ),
 
                         if (_receiptPath != null && _receiptPath!.isNotEmpty)
                           Padding(
@@ -1449,16 +1534,10 @@ class _AddTxSheetState extends State<AddTxSheet> {
                         border: Border(top: BorderSide(color: p.border.withValues(alpha: 0.5))),
                       ),
                       padding: const EdgeInsets.only(top: 8),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (widget.existing != null) ...[
-                            _buildThumbCopyDeleteRow(p),
-                            const SizedBox(height: 8),
-                          ],
-                          Row(
-                            children: [
-                              if (widget.existing == null) ...[
+                      child: widget.existing != null
+                          ? _buildThumbCopyDeleteRow(p)
+                          : Row(
+                              children: [
                                 Expanded(
                                   child: OutlinedButton(
                                     onPressed: () => _save(keepOpen: true),
@@ -1471,25 +1550,22 @@ class _AddTxSheetState extends State<AddTxSheet> {
                                   ),
                                 ),
                                 const SizedBox(width: 10),
-                              ],
-                              Expanded(
-                                child: FilledButton(
-                                  onPressed: () => _save(keepOpen: false),
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: _modeColor,
-                                    padding: const EdgeInsets.symmetric(vertical: 13),
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                                  ),
-                                  child: Text(
-                                    widget.existing != null ? 'Update Entry' : 'Save Entry',
-                                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+                                Expanded(
+                                  child: FilledButton(
+                                    onPressed: () => _save(keepOpen: false),
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: _modeColor,
+                                      padding: const EdgeInsets.symmetric(vertical: 13),
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                    ),
+                                    child: const Text(
+                                      'Save Entry',
+                                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
+                              ],
+                            ),
                     ),
                   ),
                 )
@@ -1505,9 +1581,13 @@ class _AddTxSheetState extends State<AddTxSheet> {
                   onBackspace: _onBackspace,
                   onClear: () => setState(() => _expr = ''),
                   onEvaluate: _evaluate,
+                  // DONE moves cursor to the next input field (Note) instead of saving & exiting!
                   onDone: () {
                     if (_hasOperator) _evaluate();
-                    _save(keepOpen: false);
+                    setState(() => _showKeypad = false);
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted) _noteFocus.requestFocus();
+                    });
                   },
                   accentColor: _modeColor,
                   showEvaluate: _hasOperator,
@@ -1520,6 +1600,7 @@ class _AddTxSheetState extends State<AddTxSheet> {
     );
   }
 
+  /// Thumb-reachable Edit row: Copy | Delete | Save (all on one compact horizontal row).
   Widget _buildThumbCopyDeleteRow(LedgrPalette p) {
     final existing = widget.existing!;
     return Row(
@@ -1547,18 +1628,18 @@ class _AddTxSheetState extends State<AddTxSheet> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.copy_rounded, size: 17, color: p.accent),
-                  const SizedBox(width: 7),
+                  Icon(Icons.copy_rounded, size: 16, color: p.accent),
+                  const SizedBox(width: 5),
                   Text(
-                    'Copy Entry',
-                    style: TextStyle(color: p.accent, fontSize: 13.2, fontWeight: FontWeight.w800),
+                    'Copy',
+                    style: TextStyle(color: p.accent, fontSize: 12.8, fontWeight: FontWeight.w800),
                   ),
                 ],
               ),
             ),
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
         Expanded(
           child: BouncyTap(
             scaleFactor: 0.96,
@@ -1584,11 +1665,41 @@ class _AddTxSheetState extends State<AddTxSheet> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.delete_outline_rounded, size: 18, color: p.expense),
-                  const SizedBox(width: 6),
+                  Icon(Icons.delete_outline_rounded, size: 17, color: p.expense),
+                  const SizedBox(width: 4),
                   Text(
-                    'Delete Entry',
-                    style: TextStyle(color: p.expense, fontSize: 13.2, fontWeight: FontWeight.w800),
+                    'Delete',
+                    style: TextStyle(color: p.expense, fontSize: 12.8, fontWeight: FontWeight.w800),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          flex: 2,
+          child: BouncyTap(
+            scaleFactor: 0.96,
+            onTap: () {
+              HapticFeedback.mediumImpact();
+              if (_hasOperator) _evaluate();
+              _save(keepOpen: false);
+            },
+            child: Container(
+              height: 44,
+              decoration: BoxDecoration(
+                color: _modeColor,
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.check_rounded, size: 18, color: Colors.white),
+                  SizedBox(width: 5),
+                  Text(
+                    'Save',
+                    style: TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w800),
                   ),
                 ],
               ),

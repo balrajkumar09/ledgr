@@ -113,9 +113,9 @@ class _CalcKeypadState extends State<CalcKeypad> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Row(children: [
-                    btn(label: '7'),
-                    btn(label: '8'),
-                    btn(label: '9'),
+                    btn(label: '1'),
+                    btn(label: '2'),
+                    btn(label: '3'),
                     btn(label: '÷', bg: opBg, fg: opFg, fontSize: 21),
                     btn(
                       label: '',
@@ -142,9 +142,9 @@ class _CalcKeypadState extends State<CalcKeypad> {
                     ),
                   ]),
                   Row(children: [
-                    btn(label: '1'),
-                    btn(label: '2'),
-                    btn(label: '3'),
+                    btn(label: '7'),
+                    btn(label: '8'),
+                    btn(label: '9'),
                     btn(label: '-', bg: opBg, fg: opFg, fontSize: 22),
                     btn(label: '+', bg: opBg, fg: opFg, fontSize: 21),
                   ]),
@@ -205,9 +205,9 @@ class _CalcKeypadState extends State<CalcKeypad> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Row(children: [
-                    btn(label: '7'),
-                    btn(label: '8'),
-                    btn(label: '9'),
+                    btn(label: '1'),
+                    btn(label: '2'),
+                    btn(label: '3'),
                     btn(
                       label: '',
                       bg: opBg,
@@ -233,9 +233,9 @@ class _CalcKeypadState extends State<CalcKeypad> {
                     ),
                   ]),
                   Row(children: [
-                    btn(label: '1'),
-                    btn(label: '2'),
-                    btn(label: '3'),
+                    btn(label: '7'),
+                    btn(label: '8'),
+                    btn(label: '9'),
                     btn(
                       label: '÷×+',
                       bg: opBg,

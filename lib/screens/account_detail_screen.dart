@@ -517,23 +517,24 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+            padding: const EdgeInsets.fromLTRB(15, 13, 15, 13),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    Text(
-                      ctrl.groupShortLabel(account.groupKey).toUpperCase(),
-                      style: microLabel(Colors.white.withValues(alpha: 0.62), size: 9, spacing: 1.4),
+                    Flexible(
+                      child: Text(
+                        '${ctrl.groupShortLabel(account.groupKey).toUpperCase()}${(account.lastFour != null && account.lastFour!.isNotEmpty) ? ' · •••• ${account.lastFour}' : ''}',
+                        style: microLabel(Colors.white.withValues(alpha: 0.62), size: 8.8, spacing: 1.2),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                    if (account.lastFour != null && account.lastFour!.isNotEmpty) ...[
-                      Text('  ·  •••• ${account.lastFour}', style: microLabel(Colors.white.withValues(alpha: 0.55), size: 9)),
-                    ],
-                    const Spacer(),
-                    if (isCard && status != null)
+                    if (isCard && status != null) ...[
+                      const SizedBox(width: 6),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
                         decoration: BoxDecoration(
                           color: pillColor.withValues(alpha: 0.22),
                           borderRadius: BorderRadius.circular(10),
@@ -543,39 +544,40 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             if (status.isPaid) ...[
-                              Icon(Icons.check_circle_rounded, size: 11, color: pillColor),
-                              const SizedBox(width: 4),
+                              Icon(Icons.check_circle_rounded, size: 10.5, color: pillColor),
+                              const SizedBox(width: 3),
                             ],
                             Text(
                               status.pillText,
-                              style: TextStyle(color: pillColor, fontSize: 10, fontWeight: FontWeight.w800),
+                              style: TextStyle(color: pillColor, fontSize: 9.5, fontWeight: FontWeight.w800),
                             ),
                           ],
                         ),
                       ),
+                    ],
                   ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 5),
                 Text(
                   account.name,
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 26,
+                    fontSize: 22,
                     fontWeight: FontWeight.w900,
-                    letterSpacing: -0.9,
-                    height: 1.05,
+                    letterSpacing: -0.7,
+                    height: 1.08,
                   ),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Text(
                   ctrl.fmt(account.balance),
                   style: numericStyle(
                     color: Colors.white.withValues(alpha: 0.94),
-                    size: 22,
+                    size: 20,
                     weight: FontWeight.w800,
-                    letterSpacing: -0.6,
+                    letterSpacing: -0.5,
                   ),
                 ),
                 if (account.currency != ctrl.primaryCurrency) ...[
@@ -794,135 +796,190 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                         ),
                       ),
                     ],
-                    _buildHeroCard(context, p, ctrl, account, isCard, split, status),
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          side: BorderSide(color: p.borderStrong),
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
-                        ),
-                        onPressed: () => showAddTxSheet(
-                          context,
-                          ctrl: ctrl,
-                          initialType: TxnType.transfer,
-                          preselectedAccountId: isCard ? account.defaultPayAccountId : account.id,
-                          preselectedToAccountId: isCard ? account.id : null,
-                          initialAmount: (isCard && split != null && split.billed > 0) ? split.billed : null,
-                        ),
-                        icon: Icon(Icons.swap_horiz_rounded, color: p.textPrimary, size: 17),
-                        label: Text(
-                          isCard && split != null && split.billed > 0 ? 'Pay Billed' : (isCard ? 'Pay Card' : 'Transfer'),
-                          style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700, fontSize: 13),
-                        ),
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: _buildHeroCard(context, p, ctrl, account, isCard, split, status),
+                          ),
+                          if (isCard) ...[
+                            const SizedBox(width: 8),
+                            SizedBox(
+                              width: 80,
+                              child: BouncyTap(
+                                scaleFactor: 0.94,
+                                onTap: () => showAddTxSheet(
+                                  context,
+                                  ctrl: ctrl,
+                                  initialType: TxnType.transfer,
+                                  preselectedAccountId: account.defaultPayAccountId,
+                                  preselectedToAccountId: account.id,
+                                  initialAmount: (split != null && split.billed > 0) ? split.billed : null,
+                                ),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+                                  decoration: BoxDecoration(
+                                    color: (split != null && split.billed > 0)
+                                        ? p.accent
+                                        : p.surfaceElevated,
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(
+                                      color: (split != null && split.billed > 0)
+                                          ? p.accent
+                                          : p.borderStrong,
+                                    ),
+                                  ),
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(
+                                        Icons.payments_rounded,
+                                        size: 22,
+                                        color: (split != null && split.billed > 0)
+                                            ? Colors.white
+                                            : p.textPrimary,
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        (split != null && split.billed > 0)
+                                            ? 'Pay\nBill'
+                                            : 'Pay\nCard',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          color: (split != null && split.billed > 0)
+                                              ? Colors.white
+                                              : p.textPrimary,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
+                                          height: 1.15,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ] else if (account.supportsBalanceVerification) ...[
+                            const SizedBox(width: 8),
+                            Builder(builder: (_) {
+                              final vs = account.balanceVerificationStatus(
+                                defaultValidDays: ctrl.defaultVerifyValidDays,
+                              );
+                              final vColor = vs.isValid
+                                  ? p.income
+                                  : (vs.isExpired ? p.warning : p.textSecondary);
+                              final vTitle = !vs.hasEverVerified
+                                  ? 'Not\nverified'
+                                  : (vs.isValid
+                                      ? (vs.daysSince == 0 ? 'Verified\ntoday' : 'Verified\n${vs.daysSince}d ago')
+                                      : '${vs.daysSince}d\nago');
+                              return SizedBox(
+                                width: 84,
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: vs.isValid
+                                        ? p.income.withValues(alpha: 0.14)
+                                        : (vs.isExpired
+                                            ? p.warning.withValues(alpha: 0.14)
+                                            : p.surfaceElevated),
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(
+                                      color: vs.isValid
+                                          ? p.income.withValues(alpha: 0.45)
+                                          : (vs.isExpired
+                                              ? p.warning.withValues(alpha: 0.48)
+                                              : p.borderStrong),
+                                    ),
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      Expanded(
+                                        child: InkWell(
+                                          borderRadius: const BorderRadius.vertical(top: Radius.circular(19)),
+                                          onTap: () async {
+                                            HapticFeedback.mediumImpact();
+                                            await ctrl.markAccountVerified(account);
+                                            if (!context.mounted) return;
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              SnackBar(
+                                                content: Text('${account.name} balance marked verified for ${vs.validDays} days'),
+                                                duration: const Duration(seconds: 2),
+                                              ),
+                                            );
+                                          },
+                                          child: Center(
+                                            child: Padding(
+                                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                                              child: Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(
+                                                    vs.isValid
+                                                        ? Icons.verified_rounded
+                                                        : (vs.isExpired ? Icons.schedule_rounded : Icons.verified_outlined),
+                                                    size: 20,
+                                                    color: vColor,
+                                                  ),
+                                                  const SizedBox(height: 4),
+                                                  Text(
+                                                    vTitle,
+                                                    textAlign: TextAlign.center,
+                                                    style: TextStyle(
+                                                      color: vs.hasEverVerified ? p.textPrimary : p.textSecondary,
+                                                      fontSize: 10.2,
+                                                      fontWeight: FontWeight.w800,
+                                                      height: 1.12,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 5),
+                                                  Container(
+                                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                                                    decoration: BoxDecoration(
+                                                      color: p.income,
+                                                      borderRadius: BorderRadius.circular(7),
+                                                    ),
+                                                    child: const Text(
+                                                      'Verify',
+                                                      style: TextStyle(
+                                                        color: Color(0xFF0A0F14),
+                                                        fontSize: 9.8,
+                                                        fontWeight: FontWeight.w800,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      InkWell(
+                                        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(19)),
+                                        onTap: () => _editVerifyDaysDialog(context, account),
+                                        child: Container(
+                                          width: double.infinity,
+                                          padding: const EdgeInsets.symmetric(vertical: 5),
+                                          decoration: BoxDecoration(
+                                            color: p.bg.withValues(alpha: 0.25),
+                                            borderRadius: const BorderRadius.vertical(bottom: Radius.circular(19)),
+                                          ),
+                                          child: Text(
+                                            'Valid ${vs.validDays}d',
+                                            textAlign: TextAlign.center,
+                                            style: numericStyle(color: p.textSecondary, size: 9.5, weight: FontWeight.w700),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }),
+                          ],
+                        ],
                       ),
                     ),
-                    if (account.supportsBalanceVerification) ...[
-                      const SizedBox(height: 8),
-                      Builder(builder: (_) {
-                        final vs = account.balanceVerificationStatus(
-                          defaultValidDays: ctrl.defaultVerifyValidDays,
-                        );
-                        final accent = vs.isValid
-                            ? p.income
-                            : (vs.isExpired ? p.warning : p.textSecondary);
-                        final statusLine = !vs.hasEverVerified
-                            ? 'Not verified yet · Check real balance & tap Verify'
-                            : (vs.isValid
-                                ? (vs.daysSince == 0
-                                    ? 'Verified today · Valid ${vs.validDays}d'
-                                    : 'Verified ${vs.daysSince}d ago · ${vs.validDays - vs.daysSince}d left')
-                                : 'Verified ${vs.daysSince}d ago · Please re-check');
-                        return Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: vs.isValid
-                                ? p.income.withValues(alpha: 0.1)
-                                : (vs.isExpired
-                                    ? p.warning.withValues(alpha: 0.11)
-                                    : p.surfaceElevated),
-                            borderRadius: BorderRadius.circular(13),
-                            border: Border.all(
-                              color: vs.isValid
-                                  ? p.income.withValues(alpha: 0.35)
-                                  : (vs.isExpired
-                                      ? p.warning.withValues(alpha: 0.4)
-                                      : p.border),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                vs.isValid
-                                    ? Icons.verified_rounded
-                                    : (vs.isExpired ? Icons.schedule_rounded : Icons.verified_outlined),
-                                size: 17,
-                                color: accent,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  statusLine,
-                                  style: TextStyle(
-                                    color: vs.hasEverVerified ? p.textPrimary : p.textSecondary,
-                                    fontSize: 11.4,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              GestureDetector(
-                                onTap: () => _editVerifyDaysDialog(context, account),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-                                  margin: const EdgeInsets.only(right: 6),
-                                  decoration: BoxDecoration(
-                                    color: p.surface,
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(color: p.border),
-                                  ),
-                                  child: Text(
-                                    '${vs.validDays}d',
-                                    style: numericStyle(color: p.textSecondary, size: 10.5, weight: FontWeight.w700),
-                                  ),
-                                ),
-                              ),
-                              BouncyTap(
-                                onTap: () async {
-                                  HapticFeedback.mediumImpact();
-                                  await ctrl.markAccountVerified(account);
-                                  if (!context.mounted) return;
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text('${account.name} balance marked verified for ${vs.validDays} days'),
-                                      duration: const Duration(seconds: 2),
-                                    ),
-                                  );
-                                },
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                                  decoration: BoxDecoration(
-                                    color: p.income,
-                                    borderRadius: BorderRadius.circular(9),
-                                  ),
-                                  child: const Text(
-                                    'Verify',
-                                    style: TextStyle(
-                                      color: Color(0xFF0A0F14),
-                                      fontSize: 11.2,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      }),
-                    ],
                     const SizedBox(height: 8),
 
                     // Collapsible Scoped Last 30 Days Activity Bar Chart + Enlarge Modal

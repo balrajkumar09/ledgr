@@ -30,36 +30,14 @@ class _TagsScreenState extends State<TagsScreen> {
   }
 
   Future<void> _showCreateTagDialog() async {
-    final p = context.p;
-    final nameCtrl = TextEditingController();
     final created = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('New Tag', style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w800)),
-        content: TextField(
-          controller: nameCtrl,
-          autofocus: true,
-          style: TextStyle(color: p.textPrimary),
-          decoration: InputDecoration(
-            hintText: 'e.g. GoaTrip, Reimbursable, Wedding',
-            prefixIcon: Icon(Icons.tag_rounded, color: p.accent),
-            filled: true,
-            fillColor: p.surfaceElevated,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-          ),
-          onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: p.accent),
-            onPressed: () => Navigator.pop(ctx, nameCtrl.text.trim()),
-            child: const Text('Create', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
-          ),
-        ],
+      builder: (_) => const _TagNameDialog(
+        title: 'New Tag',
+        hintText: 'e.g. GoaTrip, Reimbursable, Wedding',
+        confirmLabel: 'Create',
       ),
     );
-    nameCtrl.dispose();
     if (created == null || created.isEmpty) return;
     await widget.ctrl.addTag(created);
     if (!mounted) return;
@@ -70,36 +48,15 @@ class _TagsScreenState extends State<TagsScreen> {
   }
 
   Future<void> _showRenameDialog(String oldTag) async {
-    final p = context.p;
-    final nameCtrl = TextEditingController(text: oldTag);
     final next = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Rename Tag', style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w800)),
-        content: TextField(
-          controller: nameCtrl,
-          autofocus: true,
-          style: TextStyle(color: p.textPrimary),
-          decoration: InputDecoration(
-            hintText: 'New tag name',
-            prefixIcon: Icon(Icons.tag_rounded, color: p.accent),
-            filled: true,
-            fillColor: p.surfaceElevated,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-          ),
-          onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: p.accent),
-            onPressed: () => Navigator.pop(ctx, nameCtrl.text.trim()),
-            child: const Text('Save', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
-          ),
-        ],
+      builder: (_) => _TagNameDialog(
+        title: 'Rename Tag',
+        hintText: 'New tag name',
+        confirmLabel: 'Save',
+        initialValue: oldTag,
       ),
     );
-    nameCtrl.dispose();
     if (next == null || next.isEmpty || next == oldTag) return;
     final updatedCount = await widget.ctrl.renameTag(oldTag, next);
     if (!mounted) return;
@@ -556,3 +513,71 @@ class TagTransactionsScreen extends StatelessWidget {
     );
   }
 }
+
+class _TagNameDialog extends StatefulWidget {
+  const _TagNameDialog({
+    required this.title,
+    required this.hintText,
+    required this.confirmLabel,
+    this.initialValue = '',
+  });
+
+  final String title;
+  final String hintText;
+  final String confirmLabel;
+  final String initialValue;
+
+  @override
+  State<_TagNameDialog> createState() => _TagNameDialogState();
+}
+
+class _TagNameDialogState extends State<_TagNameDialog> {
+  late final TextEditingController _ctrl =
+      TextEditingController(text: widget.initialValue);
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.p;
+    return AlertDialog(
+      title: Text(
+        widget.title,
+        style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w800),
+      ),
+      content: TextField(
+        controller: _ctrl,
+        autofocus: true,
+        textInputAction: TextInputAction.done,
+        style: TextStyle(color: p.textPrimary),
+        decoration: InputDecoration(
+          hintText: widget.hintText,
+          prefixIcon: Icon(Icons.tag_rounded, color: p.accent),
+          filled: true,
+          fillColor: p.surfaceElevated,
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+        onSubmitted: (v) => Navigator.pop(context, v.trim()),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: p.accent),
+          onPressed: () => Navigator.pop(context, _ctrl.text.trim()),
+          child: Text(
+            widget.confirmLabel,
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+          ),
+        ),
+      ],
+    );
+  }
+}
+

@@ -137,32 +137,44 @@ class _HomeShellState extends State<HomeShell> {
             },
           ),
 
-          // Floating CRED/Slice/OLED Pill Dock
+          // Floating CRED/Slice/OLED Pill Dock with larger left-aligned overflowing + button
           Positioned(
             left: 16,
             right: 16,
             bottom: bottomInset + 12,
-            child: Container(
-              height: 66,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              decoration: BoxDecoration(
-                color: p.dockBg,
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(color: p.borderStrong),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: p.isDark ? 0.55 : 0.12),
-                    blurRadius: 28,
-                    offset: const Offset(0, 12),
-                  ),
-                ],
-              ),
-              child: Row(
+            child: SizedBox(
+              height: 62,
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.centerLeft,
                 children: [
-                  _dockItem(p, 0, Icons.receipt_long_rounded, 'Trans.'),
-                  _dockItem(p, 1, Icons.donut_large_rounded, 'Stats'),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                  Container(
+                    height: 62,
+                    padding: const EdgeInsets.only(left: 72, right: 8),
+                    decoration: BoxDecoration(
+                      color: p.dockBg,
+                      borderRadius: BorderRadius.circular(28),
+                      border: Border.all(color: p.borderStrong),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: p.isDark ? 0.55 : 0.12),
+                          blurRadius: 28,
+                          offset: const Offset(0, 12),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        _dockItem(p, 0, Icons.receipt_long_rounded, 'Trans.'),
+                        _dockItem(p, 1, Icons.donut_large_rounded, 'Stats'),
+                        _dockItem(p, 2, Icons.account_balance_wallet_rounded, 'Assets'),
+                        _dockItem(p, 3, Icons.grid_view_rounded, 'More'),
+                      ],
+                    ),
+                  ),
+                  Positioned(
+                    left: -2,
+                    top: -6,
                     child: BouncyTap(
                       scaleFactor: 0.88,
                       onTap: () {
@@ -170,8 +182,8 @@ class _HomeShellState extends State<HomeShell> {
                         showAddTxSheet(context, ctrl: widget.ctrl);
                       },
                       child: Container(
-                        width: 50,
-                        height: 50,
+                        width: 72,
+                        height: 72,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           gradient: LinearGradient(
@@ -179,20 +191,19 @@ class _HomeShellState extends State<HomeShell> {
                             end: Alignment.bottomRight,
                             colors: [p.accent, Color.lerp(p.accent, p.income, 0.35)!],
                           ),
+                          border: Border.all(color: p.bg, width: 3),
                           boxShadow: [
                             BoxShadow(
-                              color: p.accent.withValues(alpha: 0.45),
-                              blurRadius: 16,
+                              color: p.accent.withValues(alpha: 0.48),
+                              blurRadius: 18,
                               offset: const Offset(0, 6),
                             ),
                           ],
                         ),
-                        child: const Icon(Icons.add_rounded, color: Colors.white, size: 28),
+                        child: const Icon(Icons.add_rounded, color: Colors.white, size: 34),
                       ),
                     ),
                   ),
-                  _dockItem(p, 2, Icons.account_balance_wallet_rounded, 'Assets'),
-                  _dockItem(p, 3, Icons.grid_view_rounded, 'More'),
                 ],
               ),
             ),

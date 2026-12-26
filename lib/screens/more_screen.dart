@@ -496,7 +496,7 @@ class _MoreScreenState extends State<MoreScreen> {
             const SizedBox(height: 20),
             Center(
               child: Text(
-                'LEDGR v1.13.0 · TAGS & SQLITE EXPORT FIX',
+                'LEDGR v1.14.0 · ONE-HAND UI & TAG FIX',
                 style: microLabel(p.textTertiary, size: 9.5, spacing: 1.5),
               ),
             ),
