@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import '../models/models.dart';
 import '../services/biometric_service.dart';
+import '../services/cloud_backup_service.dart';
 import '../services/export_service.dart';
 import '../services/formatters.dart';
 import '../services/ledgr_full_excel_service.dart';
@@ -16,6 +17,7 @@ import '../widgets/motion.dart';
 import 'bookmarks_screen.dart';
 import 'budgets_sheet.dart';
 import 'categories_screen.dart';
+import 'cloud_backup_screen.dart';
 import 'recurring_screen.dart';
 import 'tags_screen.dart';
 
@@ -29,6 +31,7 @@ class MoreScreen extends StatefulWidget {
 
 class _MoreScreenState extends State<MoreScreen> {
   String _bioHint = 'Supports Samsung Face Unlock & Fingerprint';
+  CloudBackupStatus _cloudStatus = CloudBackupStatus.empty();
 
   @override
   void initState() {
@@ -36,6 +39,30 @@ class _MoreScreenState extends State<MoreScreen> {
     BiometricService.instance.capabilitySummary().then((s) {
       if (mounted) setState(() => _bioHint = s);
     });
+    _loadCloudStatus();
+  }
+
+  Future<void> _loadCloudStatus() async {
+    try {
+      final st = await CloudBackupService.instance.getStatus();
+      if (mounted) setState(() => _cloudStatus = st);
+    } catch (_) {}
+  }
+
+  String _cloudSubtitle() {
+    final st = _cloudStatus;
+    if (st.needsFolderReauth) {
+      return 'Permission expired · Tap to re-select folder';
+    }
+    if (!st.hasFolder) {
+      return 'Auto every 3 days · Google Drive, OneDrive, Dropbox';
+    }
+    final mode = st.autoEnabled ? 'Auto (3d)' : 'Manual';
+    final when = st.lastSuccessAt != null
+        ? 'Last: ${DateFormat('MMM d').format(st.lastSuccessAt!.toLocal())}'
+        : 'Not backed up yet';
+    final enc = st.encryptionEnabled ? ' · AES-256' : '';
+    return '$mode · ${st.folderName ?? st.providerName ?? 'Folder'} · $when$enc';
   }
 
   @override
@@ -325,6 +352,35 @@ class _MoreScreenState extends State<MoreScreen> {
             ),
 
             const SizedBox(height: 18),
+            Text('CLOUD BACKUP & RESTORE (AUTOMATIC)', style: microLabel(p.textSecondary)),
+            const SizedBox(height: 8),
+            LedgrCard(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: _tile(
+                context,
+                icon: _cloudStatus.needsFolderReauth
+                    ? Icons.cloud_off_rounded
+                    : _cloudStatus.autoEnabled
+                        ? Icons.cloud_done_rounded
+                        : Icons.cloud_sync_rounded,
+                color: _cloudStatus.needsFolderReauth
+                    ? p.expense
+                    : _cloudStatus.autoEnabled
+                        ? p.income
+                        : p.accent,
+                title: 'Backup & Restore (Cloud / SAF)',
+                subtitle: _cloudSubtitle(),
+                onTap: () async {
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => CloudBackupScreen(ctrl: ctrl)),
+                  );
+                  _loadCloudStatus();
+                },
+              ),
+            ),
+
+            const SizedBox(height: 18),
             Text('SQLITE BACKUP & RESTORE (RECOMMENDED)', style: microLabel(p.textSecondary)),
             const SizedBox(height: 8),
             LedgrCard(
@@ -496,7 +552,7 @@ class _MoreScreenState extends State<MoreScreen> {
             const SizedBox(height: 20),
             Center(
               child: Text(
-                'LEDGR v1.14.1 · ONE-HAND UI & TAG FIX',
+                'LEDGR v1.15.0 · CLOUD SAF BACKUP',
                 style: microLabel(p.textTertiary, size: 9.5, spacing: 1.5),
               ),
             ),

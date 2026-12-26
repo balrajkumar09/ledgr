@@ -1837,6 +1837,20 @@ class AppController extends ChangeNotifier {
     return stats;
   }
 
+  Future<void> closeDatabaseForRestore() => _db.closeForRestore();
+
+  /// Reloads SharedPreferences, reopens SQLite (triggering migrations if older), and refreshes widgets/UI.
+  Future<void> reloadAfterCloudRestore() async {
+    if (_prefs != null) {
+      await _prefs!.reload();
+    } else {
+      _prefs = await SharedPreferences.getInstance();
+    }
+    _loadSettings();
+    dismissUndo();
+    await reloadAll();
+  }
+
   Future<LedgrFullBackupData> importFullSqliteBackup(
     String tempPath, {
     Map<String, String> receiptPathMap = const {},

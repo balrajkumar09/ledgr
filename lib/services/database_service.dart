@@ -26,6 +26,15 @@ class DatabaseService {
     return _db!;
   }
 
+  /// Closes the live SQLite connection cleanly prior to an atomic native restore swap.
+  Future<void> closeForRestore() async {
+    final existing = _db;
+    _db = null;
+    if (existing != null && existing.isOpen) {
+      await existing.close();
+    }
+  }
+
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
       try {
