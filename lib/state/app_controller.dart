@@ -74,6 +74,15 @@ class AppController extends ChangeNotifier {
   // User-managed tags registry (persisted alongside tags on Txn.tag so unused tags remain available).
   List<String> managedTags = [];
 
+  // Insights customisations (isolated from other tabs)
+  Set<String> fixedCategoryIds = {};
+  bool autoMarkRecurringFixed = true;
+  int savingsTargetPct = 20;
+  int cardUtilWarnPct = 30;
+  int cardUtilHighPct = 70;
+  int insightsTopN = 6;
+  bool insightsIncludeFeesInSankey = true;
+
   // Global 30-second delete undo state
   PendingUndo? pendingUndo;
   Timer? _undoTimer;
@@ -132,6 +141,13 @@ class AppController extends ChangeNotifier {
     defaultVerifyValidDays = (p.getInt('default_verify_valid_days') ?? 6).clamp(1, 365);
     collapsedAccountGroups = (p.getStringList('collapsed_account_groups') ?? const []).toSet();
     managedTags = List<String>.from(p.getStringList('managed_tags') ?? const []);
+    fixedCategoryIds = (p.getStringList('fixed_category_ids') ?? const []).toSet();
+    autoMarkRecurringFixed = p.getBool('auto_mark_recurring_fixed') ?? true;
+    savingsTargetPct = (p.getInt('savings_target_pct') ?? 20).clamp(5, 80);
+    cardUtilWarnPct = (p.getInt('card_util_warn_pct') ?? 30).clamp(10, 80);
+    cardUtilHighPct = (p.getInt('card_util_high_pct') ?? 70).clamp(cardUtilWarnPct + 5, 95);
+    insightsTopN = (p.getInt('insights_top_n') ?? 6).clamp(4, 12);
+    insightsIncludeFeesInSankey = p.getBool('insights_sankey_fees') ?? true;
 
     final customRaw = p.getString('custom_account_groups');
     if (customRaw != null && customRaw.isNotEmpty) {
@@ -1805,6 +1821,13 @@ class AppController extends ChangeNotifier {
         'custom_account_groups': jsonEncode(customAccountGroups.map((g) => g.toJson()).toList()),
         'custom_currencies': jsonEncode(customCurrencies.map((c) => c.toJson()).toList()),
         'managed_tags': jsonEncode(managedTags),
+        'fixed_category_ids': jsonEncode(fixedCategoryIds.toList()),
+        'auto_mark_recurring_fixed': autoMarkRecurringFixed ? '1' : '0',
+        'savings_target_pct': savingsTargetPct.toString(),
+        'card_util_warn_pct': cardUtilWarnPct.toString(),
+        'card_util_high_pct': cardUtilHighPct.toString(),
+        'insights_top_n': insightsTopN.toString(),
+        'insights_sankey_fees': insightsIncludeFeesInSankey ? '1' : '0',
       };
 
   /// Non-destructively imports a Money Manager SQLite backup:
@@ -2023,6 +2046,48 @@ class AppController extends ChangeNotifier {
         await p?.setStringList('managed_tags', managedTags);
       } catch (_) {}
     }
+    if (s.containsKey('fixed_category_ids')) {
+      try {
+        fixedCategoryIds = Set<String>.from(jsonDecode(s['fixed_category_ids']!) as List);
+        await p?.setStringList('fixed_category_ids', fixedCategoryIds.toList());
+      } catch (_) {}
+    }
+    if (s.containsKey('auto_mark_recurring_fixed')) {
+      autoMarkRecurringFixed = s['auto_mark_recurring_fixed'] == '1';
+      await p?.setBool('auto_mark_recurring_fixed', autoMarkRecurringFixed);
+    }
+    if (s.containsKey('savings_target_pct')) {
+      final parsed = int.tryParse(s['savings_target_pct'] ?? '');
+      if (parsed != null) {
+        savingsTargetPct = parsed.clamp(5, 80);
+        await p?.setInt('savings_target_pct', savingsTargetPct);
+      }
+    }
+    if (s.containsKey('card_util_warn_pct')) {
+      final parsed = int.tryParse(s['card_util_warn_pct'] ?? '');
+      if (parsed != null) {
+        cardUtilWarnPct = parsed.clamp(10, 80);
+        await p?.setInt('card_util_warn_pct', cardUtilWarnPct);
+      }
+    }
+    if (s.containsKey('card_util_high_pct')) {
+      final parsed = int.tryParse(s['card_util_high_pct'] ?? '');
+      if (parsed != null) {
+        cardUtilHighPct = parsed.clamp(cardUtilWarnPct + 5, 95);
+        await p?.setInt('card_util_high_pct', cardUtilHighPct);
+      }
+    }
+    if (s.containsKey('insights_top_n')) {
+      final parsed = int.tryParse(s['insights_top_n'] ?? '');
+      if (parsed != null) {
+        insightsTopN = parsed.clamp(4, 12);
+        await p?.setInt('insights_top_n', insightsTopN);
+      }
+    }
+    if (s.containsKey('insights_sankey_fees')) {
+      insightsIncludeFeesInSankey = s['insights_sankey_fees'] == '1';
+      await p?.setBool('insights_sankey_fees', insightsIncludeFeesInSankey);
+    }
     _ensureGroupOrderComplete();
     await p?.setStringList('account_group_order', accountGroupOrder);
 
@@ -2030,6 +2095,45 @@ class AppController extends ChangeNotifier {
     await p?.setBool('show_sample_banner', false);
     dismissUndo();
     await reloadAll();
+  }
+
+  // ---- INSIGHTS CUSTOMISATIONS ----
+  Future<void> setFixedCategoryIds(Set<String> ids) async {
+    fixedCategoryIds = Set<String>.from(ids);
+    await _prefs?.setStringList('fixed_category_ids', fixedCategoryIds.toList());
+    notifyListeners();
+  }
+
+  Future<void> setAutoMarkRecurringFixed(bool enabled) async {
+    autoMarkRecurringFixed = enabled;
+    await _prefs?.setBool('auto_mark_recurring_fixed', enabled);
+    notifyListeners();
+  }
+
+  Future<void> setSavingsTargetPct(int pct) async {
+    savingsTargetPct = pct.clamp(5, 80);
+    await _prefs?.setInt('savings_target_pct', savingsTargetPct);
+    notifyListeners();
+  }
+
+  Future<void> setCardUtilThresholds({required int warnPct, required int highPct}) async {
+    cardUtilWarnPct = warnPct.clamp(10, 80);
+    cardUtilHighPct = highPct.clamp(cardUtilWarnPct + 5, 95);
+    await _prefs?.setInt('card_util_warn_pct', cardUtilWarnPct);
+    await _prefs?.setInt('card_util_high_pct', cardUtilHighPct);
+    notifyListeners();
+  }
+
+  Future<void> setInsightsTopN(int n) async {
+    insightsTopN = n.clamp(4, 12);
+    await _prefs?.setInt('insights_top_n', insightsTopN);
+    notifyListeners();
+  }
+
+  Future<void> setInsightsIncludeFeesInSankey(bool include) async {
+    insightsIncludeFeesInSankey = include;
+    await _prefs?.setBool('insights_sankey_fees', include);
+    notifyListeners();
   }
 
   @override

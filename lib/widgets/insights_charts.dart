@@ -407,8 +407,9 @@ class _PacePainter extends CustomPainter {
 }
 
 class SavingsRateChart extends StatelessWidget {
-  const SavingsRateChart({super.key, required this.points});
+  const SavingsRateChart({super.key, required this.points, this.targetPct = 20});
   final List<SavingsRatePoint> points;
+  final int targetPct;
 
   @override
   Widget build(BuildContext context) {
@@ -420,13 +421,15 @@ class SavingsRateChart extends StatelessWidget {
           child: SizedBox(
             height: 136,
             width: double.infinity,
-            child: CustomPaint(painter: _SavingsRatePainter(points: points, palette: p)),
+            child: CustomPaint(
+              painter: _SavingsRatePainter(points: points, palette: p, targetPct: targetPct),
+            ),
           ),
         ),
         const SizedBox(height: 6),
         Row(
           children: points.map((pt) {
-            final col = pt.ratePct >= 20
+            final col = pt.ratePct >= targetPct
                 ? p.income
                 : (pt.ratePct >= 0 ? p.warning : p.expense);
             return Expanded(
@@ -434,9 +437,9 @@ class SavingsRateChart extends StatelessWidget {
                 children: [
                   Text(
                     '${pt.ratePct.toStringAsFixed(0)}%',
-                    style: TextStyle(color: col, fontSize: 10, fontWeight: FontWeight.w800),
+                    style: TextStyle(color: col, fontSize: 9.6, fontWeight: FontWeight.w800),
                   ),
-                  Text(pt.label, style: TextStyle(color: p.textTertiary, fontSize: 9.8)),
+                  Text(pt.label, style: TextStyle(color: p.textTertiary, fontSize: 9.2)),
                 ],
               ),
             );
@@ -448,14 +451,15 @@ class SavingsRateChart extends StatelessWidget {
 }
 
 class _SavingsRatePainter extends CustomPainter {
-  _SavingsRatePainter({required this.points, required this.palette});
+  _SavingsRatePainter({required this.points, required this.palette, required this.targetPct});
   final List<SavingsRatePoint> points;
   final LedgrPalette palette;
+  final int targetPct;
 
   @override
   void paint(Canvas canvas, Size size) {
     final minVal = math.min(-10.0, points.map((e) => e.ratePct).reduce(math.min));
-    final maxVal = math.max(35.0, points.map((e) => e.ratePct).reduce(math.max));
+    final maxVal = math.max(targetPct + 15.0, points.map((e) => e.ratePct).reduce(math.max));
     final span = math.max(1.0, maxVal - minVal);
     double yAt(double v) => size.height - 8 - ((v - minVal) / span) * (size.height - 16);
 
@@ -466,22 +470,22 @@ class _SavingsRatePainter extends CustomPainter {
       Paint()..color = palette.borderStrong..strokeWidth = 1.1,
     );
 
-    final targetY = yAt(20);
+    final targetY = yAt(targetPct.toDouble());
     _drawDashedLine(
       canvas,
       Offset(0, targetY),
       Offset(size.width, targetY),
-      Paint()..color = palette.income.withValues(alpha: 0.45)..strokeWidth = 1.2,
+      Paint()..color = palette.income.withValues(alpha: 0.5)..strokeWidth = 1.3,
     );
 
     final slot = size.width / points.length;
-    final barW = (slot * 0.48).clamp(12.0, 28.0);
+    final barW = (slot * 0.48).clamp(8.0, 28.0);
     for (var i = 0; i < points.length; i++) {
       final pt = points[i];
       final cx = slot * i + slot / 2;
       final top = math.min(zeroY, yAt(pt.ratePct));
       final bot = math.max(zeroY, yAt(pt.ratePct));
-      final col = pt.ratePct >= 20 ? palette.income : (pt.ratePct >= 0 ? palette.warning : palette.expense);
+      final col = pt.ratePct >= targetPct ? palette.income : (pt.ratePct >= 0 ? palette.warning : palette.expense);
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromLTRB(cx - barW / 2, top, cx + barW / 2, math.max(top + 3, bot)),
@@ -493,7 +497,8 @@ class _SavingsRatePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _SavingsRatePainter oldDelegate) => oldDelegate.points != points;
+  bool shouldRepaint(covariant _SavingsRatePainter oldDelegate) =>
+      oldDelegate.points != points || oldDelegate.targetPct != targetPct;
 }
 
 class FixedVariableBarChart extends StatelessWidget {
@@ -890,19 +895,25 @@ class CardUtilizationList extends StatelessWidget {
     required this.items,
     required this.fmt,
     required this.hidden,
+    this.warnPct = 30,
+    this.highPct = 70,
   });
 
   final List<CardUtilizationItem> items;
   final String Function(double) fmt;
   final bool hidden;
+  final int warnPct;
+  final int highPct;
 
   @override
   Widget build(BuildContext context) {
     final p = context.p;
     if (items.isEmpty) return _emptyMsg(p, 'Set a credit limit on any card to track utilization.');
+    final warnFrac = (warnPct / 100.0).clamp(0.05, 0.9);
+    final highFrac = (highPct / 100.0).clamp(warnFrac + 0.05, 0.98);
     return Column(
       children: items.map((c) {
-        final col = c.pct >= 0.7 ? p.expense : (c.pct >= 0.3 ? p.warning : p.income);
+        final col = c.pct >= highFrac ? p.expense : (c.pct >= warnFrac ? p.warning : p.income);
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Column(
@@ -944,8 +955,8 @@ class CardUtilizationList extends StatelessWidget {
                         borderRadius: BorderRadius.circular(5),
                       ),
                     ),
-                    Positioned(left: w * 0.3, top: 0, bottom: 0, child: Container(width: 1.5, color: p.bg)),
-                    Positioned(left: w * 0.7, top: 0, bottom: 0, child: Container(width: 1.5, color: p.bg)),
+                    Positioned(left: w * warnFrac, top: 0, bottom: 0, child: Container(width: 1.5, color: p.bg)),
+                    Positioned(left: w * highFrac, top: 0, bottom: 0, child: Container(width: 1.5, color: p.bg)),
                   ],
                 );
               }),

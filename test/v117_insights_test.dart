@@ -174,5 +174,48 @@ void main() {
       expect(spark.length, 30);
       expect(spark.last, 40000);
     });
+
+    test('v1.18.0 Custom date ranges, Fixed categories & Sankey fees toggle', () {
+      final now = DateTime(2026, 12, 26);
+      final r30 = InsightsEngine.resolveRange(preset: InsightsRangePreset.days30, nowOverride: now);
+      expect(r30.days, 30);
+      expect(r30.label, '30D');
+
+      final rFy = InsightsEngine.resolveRange(preset: InsightsRangePreset.fy, nowOverride: now);
+      expect(rFy.start, DateTime(2026, 4, 1));
+      expect(rFy.months, 9); // Apr..Dec
+
+      final rCustom = InsightsEngine.resolveRange(
+        preset: InsightsRangePreset.custom,
+        customStart: DateTime(2026, 12, 10),
+        customEnd: DateTime(2026, 12, 1), // intentionally reversed
+        nowOverride: now,
+      );
+      expect(rCustom.days, 10);
+      expect(rCustom.start, DateTime(2026, 12, 1));
+
+      final fvCustom = InsightsEngine.computeFixedVsVariable(
+        txns,
+        fixedCategoryIds: {'food'},
+        includeRecurring: false,
+      );
+      expect(fvCustom.fixedAmount, 3000);
+      expect(fvCustom.variableAmount, 12000);
+
+      final sankeyNoFees = InsightsEngine.computeCashFlowSankey(
+        cycleTxns: txns,
+        categoryMap: catMap,
+        includeFees: false,
+      );
+      expect(sankeyNoFees.totalExpense, 15000);
+      expect(sankeyNoFees.targets.any((t) => t.label == 'Fees'), isFalse);
+
+      final hmCustom = InsightsEngine.computeSpendingHeatmap(
+        transactions: txns,
+        startOverride: DateTime(2026, 12, 1),
+        endOverride: DateTime(2026, 12, 10),
+      );
+      expect(hmCustom.cells.length, 10);
+    });
   });
 }

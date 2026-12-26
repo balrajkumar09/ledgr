@@ -3,6 +3,43 @@ import 'package:intl/intl.dart';
 import '../models/models.dart';
 import 'formatters.dart';
 
+/// Historical window selector used by trend/lookback plots in Insights.
+/// Single-month plots remain scoped to the selected month switcher.
+enum InsightsRangePreset { days30, days90, months6, fy, year1, custom }
+
+extension InsightsRangePresetMeta on InsightsRangePreset {
+  String get shortLabel => switch (this) {
+        InsightsRangePreset.days30 => '30D',
+        InsightsRangePreset.days90 => '90D',
+        InsightsRangePreset.months6 => '6M',
+        InsightsRangePreset.fy => 'FY',
+        InsightsRangePreset.year1 => '1Y',
+        InsightsRangePreset.custom => 'Custom',
+      };
+}
+
+class ResolvedInsightsRange {
+  const ResolvedInsightsRange({
+    required this.start,
+    required this.endExclusive,
+    required this.label,
+    required this.days,
+    required this.months,
+    required this.heatmapWeeks,
+    required this.anchorMonth,
+  });
+
+  final DateTime start;
+  final DateTime endExclusive;
+  final String label;
+  final int days;
+  final int months;
+  final int heatmapWeeks;
+  final DateTime anchorMonth;
+
+  DateTime get endInclusive => endExclusive.subtract(const Duration(days: 1));
+}
+
 // ──────────────────────────────────────────────────────────────
 // Phase 1 Data Models: Cash Flow & Wealth Core
 // ──────────────────────────────────────────────────────────────
@@ -436,6 +473,101 @@ class InsightsEngine {
 
   static DateTime _dayOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
+  /// Resolves an [InsightsRangePreset] into concrete dates, label, day span, month count & heatmap weeks.
+  static ResolvedInsightsRange resolveRange({
+    required InsightsRangePreset preset,
+    DateTime? customStart,
+    DateTime? customEnd,
+    DateTime? nowOverride,
+  }) {
+    final today = _dayOnly(nowOverride ?? DateTime.now());
+    final tomorrow = today.add(const Duration(days: 1));
+    switch (preset) {
+      case InsightsRangePreset.days30:
+        final s = today.subtract(const Duration(days: 29));
+        return ResolvedInsightsRange(
+          start: s,
+          endExclusive: tomorrow,
+          label: '30D',
+          days: 30,
+          months: 2,
+          heatmapWeeks: 5,
+          anchorMonth: DateTime(today.year, today.month),
+        );
+      case InsightsRangePreset.days90:
+        final s = today.subtract(const Duration(days: 89));
+        return ResolvedInsightsRange(
+          start: s,
+          endExclusive: tomorrow,
+          label: '90D',
+          days: 90,
+          months: 3,
+          heatmapWeeks: 13,
+          anchorMonth: DateTime(today.year, today.month),
+        );
+      case InsightsRangePreset.months6:
+        final s = DateTime(today.year, today.month - 5, 1);
+        final days = math.max(1, tomorrow.difference(s).inDays);
+        return ResolvedInsightsRange(
+          start: s,
+          endExclusive: tomorrow,
+          label: '6M',
+          days: days,
+          months: 6,
+          heatmapWeeks: ((days / 7).ceil()).clamp(5, 26),
+          anchorMonth: DateTime(today.year, today.month),
+        );
+      case InsightsRangePreset.fy:
+        final fyStartYear = today.month >= 4 ? today.year : today.year - 1;
+        final s = DateTime(fyStartYear, 4, 1);
+        final fyEndExcl = DateTime(fyStartYear + 1, 4, 1);
+        final endExcl = today.isBefore(fyEndExcl) ? tomorrow : fyEndExcl;
+        final days = math.max(1, endExcl.difference(s).inDays);
+        final endInc = endExcl.subtract(const Duration(days: 1));
+        final months = ((endInc.year - s.year) * 12 + (endInc.month - s.month) + 1).clamp(1, 12);
+        return ResolvedInsightsRange(
+          start: s,
+          endExclusive: endExcl,
+          label: financialYearLabelForYear(fyStartYear),
+          days: days,
+          months: months,
+          heatmapWeeks: ((days / 7).ceil()).clamp(5, 52),
+          anchorMonth: DateTime(endInc.year, endInc.month),
+        );
+      case InsightsRangePreset.year1:
+        final s = DateTime(today.year, today.month - 11, 1);
+        final days = math.max(1, tomorrow.difference(s).inDays);
+        return ResolvedInsightsRange(
+          start: s,
+          endExclusive: tomorrow,
+          label: '1Y',
+          days: days,
+          months: 12,
+          heatmapWeeks: ((days / 7).ceil()).clamp(5, 52),
+          anchorMonth: DateTime(today.year, today.month),
+        );
+      case InsightsRangePreset.custom:
+        final rawS = _dayOnly(customStart ?? today.subtract(const Duration(days: 89)));
+        final rawE = _dayOnly(customEnd ?? today);
+        final s = rawS.isAfter(rawE) ? rawE : rawS;
+        final e = rawS.isAfter(rawE) ? rawS : rawE;
+        final endExcl = e.add(const Duration(days: 1));
+        final days = math.max(1, endExcl.difference(s).inDays);
+        final months = ((e.year - s.year) * 12 + (e.month - s.month) + 1).clamp(1, 24);
+        final df = DateFormat('d MMM');
+        final lbl = s.year == e.year ? '${df.format(s)}–${df.format(e)}' : '${DateFormat('d MMM yy').format(s)}–${DateFormat('d MMM yy').format(e)}';
+        return ResolvedInsightsRange(
+          start: s,
+          endExclusive: endExcl,
+          label: lbl,
+          days: days,
+          months: months,
+          heatmapWeeks: ((days / 7).ceil()).clamp(1, 52),
+          anchorMonth: DateTime(e.year, e.month),
+        );
+    }
+  }
+
   static bool _isLiability(Account a, List<CustomAccountGroup> customGroups) {
     if (a.customGroupKey != null) {
       final match = customGroups.where((g) => g.storageKey == a.customGroupKey).firstOrNull;
@@ -493,6 +625,7 @@ class InsightsEngine {
     required List<Txn> cycleTxns,
     required Map<String, Category> categoryMap,
     int maxCategories = 6,
+    bool includeFees = true,
   }) {
     double inc = 0;
     double exp = 0;
@@ -505,7 +638,7 @@ class InsightsEngine {
         exp += t.amount;
         final key = t.categoryId ?? '_other';
         byCat[key] = (byCat[key] ?? 0) + t.amount;
-      } else if (t.type == TxnType.transfer && t.fee > 0) {
+      } else if (includeFees && t.type == TxnType.transfer && t.fee > 0) {
         exp += t.fee;
         byCat['_fees'] = (byCat['_fees'] ?? 0) + t.fee;
       }
@@ -650,14 +783,20 @@ class InsightsEngine {
     return pts;
   }
 
-  static FixedVariableSplit computeFixedVsVariable(List<Txn> cycleTxns) {
+  static FixedVariableSplit computeFixedVsVariable(
+    List<Txn> cycleTxns, {
+    Set<String> fixedCategoryIds = const {},
+    bool includeRecurring = true,
+  }) {
     double fixed = 0;
     double variable = 0;
     int fc = 0;
     int vc = 0;
     for (final t in cycleTxns) {
       if (t.type != TxnType.expense) continue;
-      if (t.isRecurringInstance || t.recurringRuleId != null) {
+      final byRecurring = includeRecurring && (t.isRecurringInstance || t.recurringRuleId != null);
+      final byCategory = t.categoryId != null && fixedCategoryIds.contains(t.categoryId);
+      if (byRecurring || byCategory) {
         fixed += t.amount;
         fc++;
       } else {
@@ -1024,11 +1163,18 @@ class InsightsEngine {
   static SpendingHeatmapData computeSpendingHeatmap({
     required List<Txn> transactions,
     int weeks = 13,
+    DateTime? startOverride,
+    DateTime? endOverride,
     DateTime? nowOverride,
   }) {
-    final today = _dayOnly(nowOverride ?? DateTime.now());
-    final totalDays = weeks * 7;
-    final start = today.subtract(Duration(days: totalDays - 1));
+    final today = _dayOnly(endOverride ?? nowOverride ?? DateTime.now());
+    final rawTotalDays = startOverride != null
+        ? math.max(1, today.difference(_dayOnly(startOverride)).inDays + 1).clamp(1, 366)
+        : weeks * 7;
+    final start = startOverride != null
+        ? _dayOnly(startOverride)
+        : today.subtract(Duration(days: rawTotalDays - 1));
+    final totalDays = rawTotalDays;
     final dailyMap = <DateTime, double>{};
 
     for (final t in transactions) {
@@ -1089,14 +1235,22 @@ class InsightsEngine {
     );
   }
 
-  static List<WeekdayAverage> computeWeekdayAverages(List<Txn> transactions, {int lookbackDays = 90}) {
-    final today = _dayOnly(DateTime.now());
-    final start = today.subtract(Duration(days: lookbackDays - 1));
+  static List<WeekdayAverage> computeWeekdayAverages(
+    List<Txn> transactions, {
+    int lookbackDays = 90,
+    DateTime? startOverride,
+    DateTime? endOverride,
+  }) {
+    final today = _dayOnly(endOverride ?? DateTime.now());
+    final start = startOverride != null
+        ? _dayOnly(startOverride)
+        : today.subtract(Duration(days: lookbackDays - 1));
+    final totalDays = math.max(1, today.difference(start).inDays + 1);
     final sums = List<double>.filled(7, 0);
     final counts = List<int>.filled(7, 0);
     final occDays = List<int>.filled(7, 0);
 
-    for (var i = 0; i < lookbackDays; i++) {
+    for (var i = 0; i < totalDays; i++) {
       final d = start.add(Duration(days: i));
       occDays[d.weekday - 1]++;
     }
@@ -1414,14 +1568,24 @@ class InsightsEngine {
     required List<Txn> transactions,
     int lookbackDays = 90,
     int limit = 6,
+    DateTime? startOverride,
+    DateTime? endOverride,
   }) {
-    final cutoff = _dayOnly(DateTime.now()).subtract(Duration(days: lookbackDays));
+    final end = _dayOnly(endOverride ?? DateTime.now()).add(const Duration(days: 1));
+    final cutoff = startOverride != null
+        ? _dayOnly(startOverride)
+        : _dayOnly(DateTime.now()).subtract(Duration(days: lookbackDays));
     final sums = <String, double>{};
     final counts = <String, int>{};
     final display = <String, String>{};
 
     for (final t in transactions) {
-      if (t.accountId != accountId || t.type != TxnType.expense || t.date.isBefore(cutoff)) continue;
+      if (t.accountId != accountId ||
+          t.type != TxnType.expense ||
+          t.date.isBefore(cutoff) ||
+          !t.date.isBefore(end)) {
+        continue;
+      }
       final raw = t.note.trim();
       if (raw.isEmpty) continue;
       final key = raw.toLowerCase();
