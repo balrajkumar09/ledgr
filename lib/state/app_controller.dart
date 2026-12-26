@@ -226,11 +226,12 @@ class AppController extends ChangeNotifier {
       sumUnbilled += sp.unbilled;
       cardsPayload.add({
         'name': c.name,
-        'billed': fmtCompact(sp.billed),
-        'unbilled': fmtCompact(sp.unbilled),
+        'billed': fmt(sp.billed),
+        'unbilled': fmt(sp.unbilled),
         'status': st.pillText,
         'isPaid': st.isPaid,
         'isOverdue': st.isOverdue,
+        'showBillCountdown': st.showBillCountdown,
       });
     }
 
@@ -239,7 +240,7 @@ class AppController extends ChangeNotifier {
     final grpTotal = groupAccs.fold<double>(0, (s, a) => s + a.balance);
     final grpPayload = groupAccs.map((a) => <String, Object?>{
           'name': a.name,
-          'balance': fmtCompact(a.balance),
+          'balance': fmt(a.balance),
         }).toList();
 
     // 3. Last 14 days sparkbar chart payload
@@ -261,7 +262,7 @@ class AppController extends ChangeNotifier {
       final pct = totalExp > 0 ? (e.value / totalExp) : 0.0;
       return <String, Object?>{
         'name': cat?.name ?? 'Other',
-        'amount': fmtCompact(e.value),
+        'amount': fmt(e.value),
         'pct': pct,
         'color': cat?.colorValue ?? 0xFF8374FF,
       };
@@ -281,8 +282,8 @@ class AppController extends ChangeNotifier {
       final lbl = b.subcategory != null ? '$cName · ${b.subcategory}' : cName;
       return <String, Object?>{
         'label': lbl,
-        'spent': fmtCompact(spent),
-        'limit': fmtCompact(b.limitAmount),
+        'spent': fmt(spent),
+        'limit': fmt(b.limitAmount),
         'pct': pct,
         'exceeded': spent > b.limitAmount,
         'warn': spent >= b.limitAmount * b.alertThreshold && spent <= b.limitAmount,
@@ -297,8 +298,8 @@ class AppController extends ChangeNotifier {
       budgetPct: budgetPct,
       monthLabel: DateFormat('MMM yyyy').format(now),
       hidden: hideBalances,
-      cardsTotalBilled: fmtCompact(sumBilled),
-      cardsTotalUnbilled: fmtCompact(sumUnbilled),
+      cardsTotalBilled: fmt(sumBilled),
+      cardsTotalUnbilled: fmt(sumUnbilled),
       cards: cardsPayload,
       groupTitle: groupLabel(widgetAccountGroupKey),
       groupTotal: fmt(grpTotal),

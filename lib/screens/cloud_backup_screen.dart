@@ -71,6 +71,8 @@ class _CloudBackupScreenState extends State<CloudBackupScreen> {
     }
   }
 
+  String _intervalText(int days) => days == 1 ? '1 day' : '$days days';
+
   Future<void> _toggleAuto(bool next) async {
     if (_working) return;
     if (next && !_status.hasFolder) {
@@ -83,12 +85,120 @@ class _CloudBackupScreenState extends State<CloudBackupScreen> {
         setState(() => _status = updated);
         _snack(
           next
-              ? 'Automatic backups enabled (about every 3 days when online).'
+              ? 'Automatic backups enabled (about every ${_intervalText(updated.intervalDays)} when online).'
               : 'Automatic backups paused.',
         );
       }
     } on PlatformException catch (e) {
       _snack(e.message ?? 'Could not update auto-backup setting.', isError: true);
+    }
+  }
+
+  Future<void> _pickIntervalDays() async {
+    if (_working) return;
+    final p = context.p;
+    final current = _status.intervalDays;
+    final presets = [1, 2, 3, 7, 14, 30];
+    final customCtrl = TextEditingController(text: current.toString());
+    String? err;
+
+    final chosen = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: p.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            20,
+            20,
+            MediaQuery.of(ctx).viewInsets.bottom + 24,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('BACKUP FREQUENCY', style: microLabel(p.textSecondary)),
+              const SizedBox(height: 6),
+              Text(
+                'Choose how often automatic cloud backup should run (1–90 days).',
+                style: TextStyle(color: p.textTertiary, fontSize: 12),
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: presets.map((d) {
+                  final active = d == current;
+                  return ChoiceChip(
+                    label: Text(d == 1 ? 'Daily (1d)' : '${d}d'),
+                    selected: active,
+                    selectedColor: p.accent,
+                    labelStyle: TextStyle(
+                      color: active ? Colors.white : p.textPrimary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12.5,
+                    ),
+                    onSelected: (_) => Navigator.pop(ctx, d),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: customCtrl,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: InputDecoration(
+                        labelText: 'Custom days (1–90)',
+                        errorText: err,
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: p.accent,
+                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                    ),
+                    onPressed: () {
+                      final parsed = int.tryParse(customCtrl.text.trim());
+                      if (parsed == null || parsed < 1 || parsed > 90) {
+                        setSheet(() => err = 'Enter 1–90');
+                        return;
+                      }
+                      Navigator.pop(ctx, parsed);
+                    },
+                    child: const Text(
+                      'Save',
+                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    customCtrl.dispose();
+    if (chosen == null || chosen == current) return;
+
+    try {
+      final updated = await _service.setIntervalDays(chosen);
+      if (mounted) {
+        setState(() => _status = updated);
+        _snack('Auto backup interval updated to every ${_intervalText(updated.intervalDays)}.');
+      }
+    } on PlatformException catch (e) {
+      _snack(e.message ?? 'Could not update backup frequency.', isError: true);
     }
   }
 
@@ -659,13 +769,44 @@ class _CloudBackupScreenState extends State<CloudBackupScreen> {
                         ),
                         subtitle: Text(
                           st.autoEnabled
-                              ? 'Every ~${st.intervalDays} days when connected (Android controls exact timing)'
-                              : 'Off · Tap to back up automatically every ${st.intervalDays} days',
+                              ? 'Every ~${_intervalText(st.intervalDays)} when connected (Android controls exact timing)'
+                              : 'Off · Tap to back up automatically every ${_intervalText(st.intervalDays)}',
                           style: TextStyle(color: p.textTertiary, fontSize: 11.5),
                         ),
                         value: st.autoEnabled,
                         activeThumbColor: p.income,
                         onChanged: busy ? null : _toggleAuto,
+                      ),
+                      Divider(height: 1, indent: 66, endIndent: 16, color: p.border),
+                      ListTile(
+                        leading: _iconBox(Icons.calendar_today_rounded, p.accent),
+                        title: Text(
+                          'Backup Frequency',
+                          style: TextStyle(color: p.textPrimary, fontSize: 14, fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: Text(
+                          'Every ${_intervalText(st.intervalDays)} · Tap to customise (1–90 days)',
+                          style: TextStyle(color: p.textTertiary, fontSize: 11.5),
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: p.accent.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                '${st.intervalDays}d',
+                                style: TextStyle(color: p.accent, fontSize: 11.5, fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Icon(Icons.chevron_right_rounded, color: p.textTertiary, size: 20),
+                          ],
+                        ),
+                        onTap: busy ? null : _pickIntervalDays,
                       ),
                       Divider(height: 1, indent: 66, endIndent: 16, color: p.border),
                       ListTile(

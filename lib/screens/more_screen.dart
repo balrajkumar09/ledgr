@@ -32,6 +32,8 @@ class MoreScreen extends StatefulWidget {
 class _MoreScreenState extends State<MoreScreen> {
   String _bioHint = 'Supports Samsung Face Unlock & Fingerprint';
   CloudBackupStatus _cloudStatus = CloudBackupStatus.empty();
+  /// All sections in More tab start collapsed by default.
+  final Set<String> _expandedSections = {};
 
   @override
   void initState() {
@@ -55,9 +57,9 @@ class _MoreScreenState extends State<MoreScreen> {
       return 'Permission expired · Tap to re-select folder';
     }
     if (!st.hasFolder) {
-      return 'Auto every 3 days · Google Drive, OneDrive, Dropbox';
+      return 'Auto every ${st.intervalDays}d · Google Drive, OneDrive, Dropbox';
     }
-    final mode = st.autoEnabled ? 'Auto (3d)' : 'Manual';
+    final mode = st.autoEnabled ? 'Auto (${st.intervalDays}d)' : 'Manual';
     final when = st.lastSuccessAt != null
         ? 'Last: ${DateFormat('MMM d').format(st.lastSuccessAt!.toLocal())}'
         : 'Not backed up yet';
@@ -155,11 +157,14 @@ class _MoreScreenState extends State<MoreScreen> {
               ),
             ),
 
-            const SizedBox(height: 18),
-            Text('POWER TOOLS', style: microLabel(p.textSecondary)),
-            const SizedBox(height: 8),
-            LedgrCard(
-              padding: const EdgeInsets.symmetric(vertical: 4),
+            const SizedBox(height: 16),
+            _collapsibleSection(
+              context,
+              keyId: 'power_tools',
+              title: 'POWER TOOLS',
+              summary: '7 tools · Rules, templates, tags, budgets',
+              icon: Icons.bolt_rounded,
+              color: p.accent,
               child: Column(
                 children: [
                   _tile(
@@ -232,11 +237,14 @@ class _MoreScreenState extends State<MoreScreen> {
               ),
             ),
 
-            const SizedBox(height: 18),
-            Text('PREFERENCES', style: microLabel(p.textSecondary)),
-            const SizedBox(height: 8),
-            LedgrCard(
-              padding: const EdgeInsets.symmetric(vertical: 4),
+            const SizedBox(height: 10),
+            _collapsibleSection(
+              context,
+              keyId: 'preferences',
+              title: 'PREFERENCES',
+              summary: '${curr.code} · Cycle day ${ctrl.monthStartDay} · ${ctrl.hideBalances ? 'Privacy On' : 'Visible'}',
+              icon: Icons.tune_rounded,
+              color: p.warning,
               child: Column(
                 children: [
                   _tile(
@@ -307,11 +315,14 @@ class _MoreScreenState extends State<MoreScreen> {
               ),
             ),
 
-            const SizedBox(height: 18),
-            Text('SECURITY', style: microLabel(p.textSecondary)),
-            const SizedBox(height: 8),
-            LedgrCard(
-              padding: const EdgeInsets.symmetric(vertical: 4),
+            const SizedBox(height: 10),
+            _collapsibleSection(
+              context,
+              keyId: 'security',
+              title: 'SECURITY',
+              summary: ctrl.biometricEnabled ? 'Biometric lock enabled' : 'Biometric lock off',
+              icon: Icons.shield_rounded,
+              color: ctrl.biometricEnabled ? p.income : p.textSecondary,
               child: Column(
                 children: [
                   SwitchListTile(
@@ -351,11 +362,18 @@ class _MoreScreenState extends State<MoreScreen> {
               ),
             ),
 
-            const SizedBox(height: 18),
-            Text('CLOUD BACKUP & RESTORE (AUTOMATIC)', style: microLabel(p.textSecondary)),
-            const SizedBox(height: 8),
-            LedgrCard(
-              padding: const EdgeInsets.symmetric(vertical: 4),
+            const SizedBox(height: 10),
+            _collapsibleSection(
+              context,
+              keyId: 'cloud_backup',
+              title: 'CLOUD BACKUP & RESTORE',
+              summary: _cloudSubtitle(),
+              icon: _cloudStatus.needsFolderReauth ? Icons.cloud_off_rounded : Icons.cloud_sync_rounded,
+              color: _cloudStatus.needsFolderReauth
+                  ? p.expense
+                  : _cloudStatus.autoEnabled
+                      ? p.income
+                      : p.accent,
               child: _tile(
                 context,
                 icon: _cloudStatus.needsFolderReauth
@@ -380,11 +398,14 @@ class _MoreScreenState extends State<MoreScreen> {
               ),
             ),
 
-            const SizedBox(height: 18),
-            Text('SQLITE BACKUP & RESTORE (RECOMMENDED)', style: microLabel(p.textSecondary)),
-            const SizedBox(height: 8),
-            LedgrCard(
-              padding: const EdgeInsets.symmetric(vertical: 4),
+            const SizedBox(height: 10),
+            _collapsibleSection(
+              context,
+              keyId: 'sqlite_backup',
+              title: 'SQLITE BACKUP & RESTORE',
+              summary: 'Export / Import .db & Money Manager .sqlite',
+              icon: Icons.storage_rounded,
+              color: p.accent,
               child: Column(
                 children: [
                   _tile(
@@ -447,11 +468,14 @@ class _MoreScreenState extends State<MoreScreen> {
               ),
             ),
 
-            const SizedBox(height: 18),
-            Text('EXCEL BACKUP & RESTORE (.XLSX)', style: microLabel(p.textSecondary)),
-            const SizedBox(height: 8),
-            LedgrCard(
-              padding: const EdgeInsets.symmetric(vertical: 4),
+            const SizedBox(height: 10),
+            _collapsibleSection(
+              context,
+              keyId: 'excel_backup',
+              title: 'EXCEL BACKUP & RESTORE',
+              summary: 'Export / Import .xlsx & Money Manager template',
+              icon: Icons.grid_on_rounded,
+              color: p.income,
               child: Column(
                 children: [
                   _tile(
@@ -506,11 +530,14 @@ class _MoreScreenState extends State<MoreScreen> {
               ),
             ),
 
-            const SizedBox(height: 18),
-            Text('WORKSPACE', style: microLabel(p.textSecondary)),
-            const SizedBox(height: 8),
-            LedgrCard(
-              padding: const EdgeInsets.symmetric(vertical: 4),
+            const SizedBox(height: 10),
+            _collapsibleSection(
+              context,
+              keyId: 'workspace',
+              title: 'WORKSPACE',
+              summary: 'Reload sample data or clear workspace',
+              icon: Icons.workspaces_rounded,
+              color: p.expense,
               child: Column(
                 children: [
                   _tile(
@@ -552,12 +579,90 @@ class _MoreScreenState extends State<MoreScreen> {
             const SizedBox(height: 20),
             Center(
               child: Text(
-                'LEDGR v1.15.1 · CLOUD SAF BACKUP',
+                'LEDGR v1.16.0 · POLISH & AUTO BACKUP',
                 style: microLabel(p.textTertiary, size: 9.5, spacing: 1.5),
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _collapsibleSection(
+    BuildContext context, {
+    required String keyId,
+    required String title,
+    required String summary,
+    required IconData icon,
+    required Color color,
+    required Widget child,
+  }) {
+    final p = context.p;
+    final expanded = _expandedSections.contains(keyId);
+    return LedgrCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: () => setState(() {
+              if (expanded) {
+                _expandedSections.remove(keyId);
+              } else {
+                _expandedSections.add(keyId);
+              }
+            }),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+              child: Row(
+                children: [
+                  _iconBox(icon, color),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: microLabel(p.textPrimary, size: 11, spacing: 0.9),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          summary,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: p.textTertiary, fontSize: 11.2),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  AnimatedRotation(
+                    turns: expanded ? 0.5 : 0.0,
+                    duration: const Duration(milliseconds: 200),
+                    child: Icon(Icons.keyboard_arrow_down_rounded, color: p.textSecondary, size: 22),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          AnimatedCrossFade(
+            firstChild: const SizedBox(width: double.infinity, height: 0),
+            secondChild: Column(
+              children: [
+                Divider(height: 1, color: p.border),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: child,
+                ),
+              ],
+            ),
+            crossFadeState: expanded ? CrossFadeState.showSecond : CrossFadeState.showFirst,
+            duration: const Duration(milliseconds: 200),
+            sizeCurve: Curves.easeOutCubic,
+          ),
+        ],
       ),
     );
   }

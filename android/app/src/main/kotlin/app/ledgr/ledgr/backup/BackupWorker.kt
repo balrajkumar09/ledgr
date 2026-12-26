@@ -14,9 +14,9 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
 /**
- * Background WorkManager worker executing automatic cloud backups every 3 days.
- * Runs natively without launching a Flutter Engine, handles retries on transient failures,
- * and respects device Doze / reboot persistence managed by WorkManager.
+ * Background WorkManager worker executing automatic cloud backups on the user's configured
+ * interval (default: 1 day). Runs natively without launching a Flutter Engine, handles retries
+ * on transient failures, and respects device Doze / reboot persistence managed by WorkManager.
  */
 class BackupWorker(
     appContext: Context,
@@ -63,27 +63,35 @@ class BackupWorker(
  * Centralized WorkManager scheduler preventing duplicate periodic backup jobs.
  */
 object BackupScheduler {
-    private const val REPEAT_INTERVAL_DAYS = 3L
     private const val BACKOFF_MINUTES = 15L
 
     /** Ensures WorkManager schedule matches persisted settings without duplicating or resetting timers. */
-    fun syncSchedule(context: Context) {
+    fun syncSchedule(context: Context, replace: Boolean = false) {
         val repo = BackupRepository(context)
         if (repo.isAutoEnabled && repo.getFolderUri() != null) {
-            schedulePeriodic(context)
+            schedulePeriodic(context, intervalDays = repo.intervalDays, replace = replace)
         } else {
             cancel(context)
         }
     }
 
-    fun schedulePeriodic(context: Context) {
+    fun schedulePeriodic(
+        context: Context,
+        intervalDays: Int = BackupRepository(context).intervalDays,
+        replace: Boolean = false,
+    ) {
+        val safeDays = intervalDays.coerceIn(
+            BackupRepository.MIN_INTERVAL_DAYS,
+            BackupRepository.MAX_INTERVAL_DAYS,
+        ).toLong()
+
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .setRequiresStorageNotLow(true)
             .build()
 
         val request = PeriodicWorkRequestBuilder<BackupWorker>(
-            REPEAT_INTERVAL_DAYS,
+            safeDays,
             TimeUnit.DAYS,
         )
             .setConstraints(constraints)
@@ -95,9 +103,15 @@ object BackupScheduler {
             .addTag(BackupWorker.UNIQUE_WORK_NAME)
             .build()
 
+        val policy = if (replace) {
+            ExistingPeriodicWorkPolicy.UPDATE
+        } else {
+            ExistingPeriodicWorkPolicy.KEEP
+        }
+
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             BackupWorker.UNIQUE_WORK_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
+            policy,
             request,
         )
     }

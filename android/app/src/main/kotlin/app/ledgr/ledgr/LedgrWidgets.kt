@@ -224,10 +224,12 @@ class LedgrCardsWidgetService : RemoteViewsService() {
             val obj = items.optJSONObject(position)
             val isPaid = obj?.optBoolean("isPaid", false) ?: false
             val isOverdue = obj?.optBoolean("isOverdue", false) ?: false
+            val showBillCountdown = obj?.optBoolean("showBillCountdown", false) ?: false
             val statusColor = when {
-                isOverdue -> Color.parseColor("#FFFF5A72")
-                isPaid -> Color.parseColor("#FF00F0A8")
-                else -> Color.parseColor("#FFFFB547")
+                isOverdue -> Color.parseColor("#FFFF5A72")       // Red: overdue
+                !isPaid -> Color.parseColor("#FFFFB547")         // Amber: billed due in Xd / due today
+                showBillCountdown -> Color.parseColor("#FF5BC0FF") // Sky Blue: bill generating in Xd
+                else -> Color.parseColor("#FF00F0A8")            // Mint Green: all paid
             }
             rv.setTextViewText(R.id.wi_card_name, obj?.optString("name", "") ?: "")
             rv.setTextViewText(R.id.wi_card_status, obj?.optString("status", "") ?: "")

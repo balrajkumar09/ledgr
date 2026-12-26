@@ -101,11 +101,16 @@ void main() {
       expect(mainActivity, isNot(contains('GoogleSignIn')));
       expect(mainActivity, isNot(contains('googleapis.com/drive')));
 
+      final repo = File('${backupDir.path}/BackupRepository.kt').readAsStringSync();
+      expect(repo, contains('DEFAULT_INTERVAL_DAYS = 1'));
+      expect(repo, contains('KEY_INTERVAL_DAYS'));
       expect(worker, contains('PeriodicWorkRequestBuilder<BackupWorker>'));
-      expect(worker, contains('REPEAT_INTERVAL_DAYS = 3L'));
+      expect(worker, contains('intervalDays'));
       expect(worker, contains('NetworkType.CONNECTED'));
       expect(worker, contains('ExistingPeriodicWorkPolicy.KEEP'));
+      expect(worker, contains('ExistingPeriodicWorkPolicy.UPDATE'));
       expect(worker, contains('Result.retry()'));
+      expect(mainActivity, contains('setIntervalDays'));
 
       expect(metadata, contains('RETENTION_KEEP_COUNT = 5'));
       expect(metadata, contains('biometric_enabled'));
@@ -133,6 +138,18 @@ void main() {
       expect(proguard, contains('void <init>()'));
       expect(proguard, contains('androidx.work.impl.WorkDatabase_Impl'));
       expect(gradle, contains('proguard-rules.pro'));
+
+      final widgetsKt = File('android/app/src/main/kotlin/app/ledgr/ledgr/LedgrWidgets.kt').readAsStringSync();
+      expect(widgetsKt, contains('showBillCountdown'));
+      expect(widgetsKt, contains('#FF5BC0FF'));
+      expect(widgetsKt, contains('#FF00F0A8'));
+      expect(widgetsKt, contains('#FFFFB547'));
+    });
+
+    test('default CloudBackupStatus interval is 1 day', () {
+      expect(CloudBackupStatus.empty().intervalDays, 1);
+      expect(CloudBackupStatus.fromMap({}).intervalDays, 1);
+      expect(CloudBackupStatus.fromMap({'intervalDays': 7}).intervalDays, 7);
     });
   });
 }

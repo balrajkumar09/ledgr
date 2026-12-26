@@ -22,7 +22,7 @@ class CloudBackupStatus {
     required this.isBusy,
     this.currentOperation,
     this.keepCount = 5,
-    this.intervalDays = 3,
+    this.intervalDays = 1,
   });
 
   final bool autoEnabled;
@@ -85,7 +85,7 @@ class CloudBackupStatus {
       isBusy: map['isBusy'] as bool? ?? false,
       currentOperation: map['currentOperation'] as String?,
       keepCount: (map['keepCount'] as num?)?.toInt() ?? 5,
-      intervalDays: (map['intervalDays'] as num?)?.toInt() ?? 3,
+      intervalDays: (map['intervalDays'] as num?)?.toInt() ?? 1,
     );
   }
 }
@@ -257,6 +257,16 @@ class CloudBackupService {
     final res = await _channel.invokeMapMethod<dynamic, dynamic>(
       'setAutoBackupEnabled',
       {'enabled': enabled},
+    );
+    return res != null ? CloudBackupStatus.fromMap(res) : CloudBackupStatus.empty();
+  }
+
+  Future<CloudBackupStatus> setIntervalDays(int days) async {
+    if (!isSupported) return CloudBackupStatus.empty();
+    final safe = days.clamp(1, 90);
+    final res = await _channel.invokeMapMethod<dynamic, dynamic>(
+      'setIntervalDays',
+      {'intervalDays': safe},
     );
     return res != null ? CloudBackupStatus.fromMap(res) : CloudBackupStatus.empty();
   }

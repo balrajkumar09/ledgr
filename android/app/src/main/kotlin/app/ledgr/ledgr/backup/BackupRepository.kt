@@ -13,7 +13,11 @@ class BackupRepository(private val context: Context) {
 
     companion object {
         const val PREFS_NAME = "ledgr_cloud_backup_prefs"
+        const val DEFAULT_INTERVAL_DAYS = 1
+        const val MIN_INTERVAL_DAYS = 1
+        const val MAX_INTERVAL_DAYS = 90
         private const val KEY_AUTO_ENABLED = "auto_enabled"
+        private const val KEY_INTERVAL_DAYS = "interval_days"
         private const val KEY_FOLDER_URI = "folder_uri"
         private const val KEY_FOLDER_NAME = "folder_name"
         private const val KEY_PROVIDER_NAME = "provider_name"
@@ -32,6 +36,15 @@ class BackupRepository(private val context: Context) {
     var isAutoEnabled: Boolean
         get() = prefs.getBoolean(KEY_AUTO_ENABLED, false)
         set(value) { prefs.edit().putBoolean(KEY_AUTO_ENABLED, value).apply() }
+
+    var intervalDays: Int
+        get() = prefs.getInt(KEY_INTERVAL_DAYS, DEFAULT_INTERVAL_DAYS)
+            .coerceIn(MIN_INTERVAL_DAYS, MAX_INTERVAL_DAYS)
+        set(value) {
+            prefs.edit()
+                .putInt(KEY_INTERVAL_DAYS, value.coerceIn(MIN_INTERVAL_DAYS, MAX_INTERVAL_DAYS))
+                .apply()
+        }
 
     var folderUriString: String?
         get() = prefs.getString(KEY_FOLDER_URI, null)?.takeIf { it.isNotBlank() }
@@ -239,7 +252,7 @@ class BackupRepository(private val context: Context) {
             "isBusy" to BackupMutex.isBusy(),
             "currentOperation" to BackupMutex.currentOperation,
             "keepCount" to BackupMetadata.RETENTION_KEEP_COUNT,
-            "intervalDays" to 3,
+            "intervalDays" to intervalDays,
         )
     }
 }

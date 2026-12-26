@@ -154,29 +154,6 @@ class TxRow extends StatelessWidget {
                         const SizedBox(width: 4),
                         Icon(Icons.attach_file_rounded, size: 12.5, color: p.accent),
                       ],
-                      if (tx.tag.isNotEmpty) ...[
-                        for (final tg in parseTags(tx.tag).take(2)) ...[
-                          const SizedBox(width: 4),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                            decoration: BoxDecoration(
-                              color: p.accent.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(5),
-                            ),
-                            child: Text(
-                              '#$tg',
-                              style: TextStyle(color: p.accent, fontSize: 9.2, fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                        ],
-                        if (parseTags(tx.tag).length > 2) ...[
-                          const SizedBox(width: 3),
-                          Text(
-                            '+${parseTags(tx.tag).length - 2}',
-                            style: TextStyle(color: p.textTertiary, fontSize: 9, fontWeight: FontWeight.w700),
-                          ),
-                        ],
-                      ],
                     ],
                   ),
                   const SizedBox(height: 3),
@@ -201,6 +178,33 @@ class TxRow extends StatelessWidget {
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                  if (tx.tag.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 4,
+                      runSpacing: 3,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        for (final tg in parseTags(tx.tag).take(4))
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 5.5, vertical: 1.5),
+                            decoration: BoxDecoration(
+                              color: p.accent.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: Text(
+                              '#$tg',
+                              style: TextStyle(color: p.accent, fontSize: 9.5, fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        if (parseTags(tx.tag).length > 4)
+                          Text(
+                            '+${parseTags(tx.tag).length - 4}',
+                            style: TextStyle(color: p.textTertiary, fontSize: 9.2, fontWeight: FontWeight.w700),
+                          ),
+                      ],
                     ),
                   ],
                 ],

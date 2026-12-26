@@ -28,25 +28,25 @@
 
         <TextView
             android:id="@+id/wcards_total_billed"
-            android:layout_width="64dp"
+            android:layout_width="74dp"
             android:layout_height="wrap_content"
             android:gravity="end"
             android:maxLines="1"
             android:text="₹0"
             android:textColor="#FFFF5A72"
-            android:textSize="11sp"
+            android:textSize="10sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/wcards_total_unbilled"
-            android:layout_width="64dp"
+            android:layout_width="74dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="5dp"
             android:gravity="end"
             android:maxLines="1"
             android:text="₹0"
             android:textColor="#FFFFB547"
-            android:textSize="11sp"
+            android:textSize="10sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -67,7 +67,7 @@
             android:textStyle="bold" />
 
         <TextView
-            android:layout_width="64dp"
+            android:layout_width="74dp"
             android:layout_height="wrap_content"
             android:gravity="end"
             android:text="BILLED"
@@ -76,9 +76,9 @@
             android:textStyle="bold" />
 
         <TextView
-            android:layout_width="64dp"
+            android:layout_width="74dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="5dp"
             android:gravity="end"
             android:text="UNBILLED"
             android:textColor="#FF5F5F70"

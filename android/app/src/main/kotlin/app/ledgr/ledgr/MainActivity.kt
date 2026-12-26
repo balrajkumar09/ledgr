@@ -156,6 +156,14 @@ class MainActivity : FlutterFragmentActivity() {
                     result.success(repo.toStatusMap())
                 }
 
+                "setIntervalDays" -> {
+                    val days = (call.argument<Int>("intervalDays") ?: BackupRepository.DEFAULT_INTERVAL_DAYS)
+                        .coerceIn(BackupRepository.MIN_INTERVAL_DAYS, BackupRepository.MAX_INTERVAL_DAYS)
+                    repo.intervalDays = days
+                    BackupScheduler.syncSchedule(applicationContext, replace = true)
+                    result.success(repo.toStatusMap())
+                }
+
                 "setEncryption" -> {
                     val enabled = call.argument<Boolean>("enabled") ?: false
                     val passphrase = call.argument<String>("passphrase")
