@@ -728,7 +728,7 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                       ),
                     ],
                   ),
-          floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+          floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
           floatingActionButton: _selecting
               ? null
               : BouncyTap(
@@ -743,8 +743,8 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                     );
                   },
                   child: Container(
-                    width: 56,
-                    height: 56,
+                    width: 64,
+                    height: 64,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       gradient: LinearGradient(
@@ -754,13 +754,13 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: p.accent.withValues(alpha: 0.45),
+                          color: p.accent.withValues(alpha: 0.48),
                           blurRadius: 18,
                           offset: const Offset(0, 6),
                         ),
                       ],
                     ),
-                    child: const Icon(Icons.add_rounded, color: Colors.white, size: 30),
+                    child: const Icon(Icons.add_rounded, color: Colors.white, size: 32),
                   ),
                 ),
           body: Column(

@@ -137,7 +137,7 @@ class _HomeShellState extends State<HomeShell> {
             },
           ),
 
-          // Floating CRED/Slice/OLED Pill Dock with larger left-aligned overflowing + button
+          // Floating CRED/Slice/OLED Pill Dock with larger right-aligned overflowing + button
           Positioned(
             left: 16,
             right: 16,
@@ -146,11 +146,11 @@ class _HomeShellState extends State<HomeShell> {
               height: 62,
               child: Stack(
                 clipBehavior: Clip.none,
-                alignment: Alignment.centerLeft,
+                alignment: Alignment.centerRight,
                 children: [
                   Container(
                     height: 62,
-                    padding: const EdgeInsets.only(left: 72, right: 8),
+                    padding: const EdgeInsets.only(left: 8, right: 72),
                     decoration: BoxDecoration(
                       color: p.dockBg,
                       borderRadius: BorderRadius.circular(28),
@@ -173,7 +173,7 @@ class _HomeShellState extends State<HomeShell> {
                     ),
                   ),
                   Positioned(
-                    left: -2,
+                    right: -2,
                     top: -6,
                     child: BouncyTap(
                       scaleFactor: 0.88,
