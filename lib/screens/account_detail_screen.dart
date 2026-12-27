@@ -441,8 +441,9 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
     Account account,
     bool isCard,
     ({double billed, double unbilled, DateTime lastBillDate, DateTime nextBillDate, DateTime nextDue})? split,
-    ({bool isPaid, String pillText, bool isOverdue, bool isDueSoon, bool showBillCountdown, DateTime statementDue, int daysDelta})? status,
-  ) {
+    ({bool isPaid, String pillText, bool isOverdue, bool isDueSoon, bool showBillCountdown, DateTime statementDue, int daysDelta})? status, {
+    DateTime? paidDate,
+  }) {
     final skin = kCardSkins[account.skinIndex.clamp(0, kCardSkins.length - 1)];
     final pillColor = status == null
         ? Colors.white
@@ -451,10 +452,6 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
             : (!status.isPaid
                 ? (status.isDueSoon ? const Color(0xFFFF6B7A) : const Color(0xFFFFB547))
                 : (status.showBillCountdown ? const Color(0xFF7CA4FF) : const Color(0xFF00E5A0)));
-
-    final defaultPayAcc = (isCard && account.defaultPayAccountId != null)
-        ? ctrl.accountMap[account.defaultPayAccountId!]
-        : null;
 
     return Container(
       width: double.infinity,
@@ -548,7 +545,9 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                               const SizedBox(width: 3),
                             ],
                             Text(
-                              status.pillText,
+                              status.isPaid && !status.showBillCountdown && paidDate != null
+                                  ? 'Bill paid · ${formatShortBillDate(paidDate)}'
+                                  : status.pillText,
                               style: TextStyle(color: pillColor, fontSize: 9.5, fontWeight: FontWeight.w800),
                             ),
                           ],
@@ -593,7 +592,10 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                 ],
                 if (isCard && split != null) ...[
                   const SizedBox(height: 8),
-                  Row(
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 2,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
                         'Billed ${ctrl.fmtCompact(split.billed)}',
@@ -603,7 +605,7 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      Text('  ·  ', style: TextStyle(color: Colors.white.withValues(alpha: 0.4))),
+                      Text('·', style: TextStyle(color: Colors.white.withValues(alpha: 0.4))),
                       Text(
                         'Unbilled ${ctrl.fmtCompact(split.unbilled)}',
                         style: const TextStyle(
@@ -612,19 +614,26 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      if (defaultPayAcc != null) ...[
-                        const Spacer(),
-                        Flexible(
-                          child: Text(
-                            'Pay via ${defaultPayAcc.name}',
-                            style: TextStyle(color: Colors.white.withValues(alpha: 0.65), fontSize: 10.2, fontWeight: FontWeight.w600),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                    ],
+                  ),
+                  if (status != null && status.isPaid && status.showBillCountdown && paidDate != null) ...[
+                    const SizedBox(height: 4),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.check_circle_rounded, size: 11, color: Color(0xFF00E5A0)),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Last bill paid on ${formatShortBillDate(paidDate)}',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.8),
+                            fontSize: 10.2,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ],
-                    ],
-                  ),
+                    ),
+                  ],
                 ],
               ],
             ),
@@ -663,6 +672,12 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
         final split = isCard ? ctrl.cardSplit(account) : null;
         final status = (isCard && split != null)
             ? creditCardStatusInfo(card: account, split: split)
+            : null;
+        final paidDate = (isCard && status != null && status.isPaid)
+            ? ctrl.cardLastPaidDate(account)
+            : null;
+        final defaultPayAcc = (isCard && account.defaultPayAccountId != null)
+            ? ctrl.accountMap[account.defaultPayAccountId!]
             : null;
         final activeWin = _windowForPage(_currentPage, isCard: isCard, account: account);
         final activeWinTxns = allTxns
@@ -801,7 +816,16 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Expanded(
-                            child: _buildHeroCard(context, p, ctrl, account, isCard, split, status),
+                            child: _buildHeroCard(
+                              context,
+                              p,
+                              ctrl,
+                              account,
+                              isCard,
+                              split,
+                              status,
+                              paidDate: paidDate,
+                            ),
                           ),
                           if (isCard) ...[
                             const SizedBox(width: 8),
@@ -980,6 +1004,46 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                         ],
                       ),
                     ),
+                    if (isCard && defaultPayAcc != null) ...[
+                      const SizedBox(height: 6),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(11),
+                        onTap: () => showAddTxSheet(
+                          context,
+                          ctrl: ctrl,
+                          initialType: TxnType.transfer,
+                          preselectedAccountId: defaultPayAcc.id,
+                          preselectedToAccountId: account.id,
+                          initialAmount: (split != null && split.billed > 0) ? split.billed : null,
+                        ),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: p.surfaceElevated,
+                            borderRadius: BorderRadius.circular(11),
+                            border: Border.all(color: p.border),
+                          ),
+                          child: Row(
+                            children: [
+                              AccountLogoBadge(account: defaultPayAcc, size: 18, radius: 5),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Pay via ${defaultPayAcc.name}',
+                                  style: TextStyle(
+                                    color: p.textSecondary,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              Icon(Icons.chevron_right_rounded, size: 16, color: p.textTertiary),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 8),
 
                     // Collapsible Scoped Last 30 Days Activity Bar Chart + Enlarge Modal

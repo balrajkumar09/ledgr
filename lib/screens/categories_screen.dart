@@ -79,7 +79,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                                           return Row(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
-                                              Icon(iconForName(c.iconForSub(s)), size: 11, color: c.color),
+                                              CategoryGlyph(iconName: c.iconForSub(s), size: 13, color: c.color),
                                               const SizedBox(width: 2.5),
                                               Text(s, style: TextStyle(color: p.textSecondary, fontSize: 11)),
                                             ],
@@ -317,7 +317,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                                       );
                                       if (picked != null) setS(() => subIcons[s] = picked);
                                     },
-                                    child: Icon(iconForName(ic), size: 15, color: Color(colorVal)),
+                                    child: CategoryGlyph(iconName: ic, size: 18, color: Color(colorVal)),
                                   ),
                                   const SizedBox(width: 5),
                                   Text(s, style: TextStyle(color: p.textPrimary, fontSize: 12, fontWeight: FontWeight.w600)),

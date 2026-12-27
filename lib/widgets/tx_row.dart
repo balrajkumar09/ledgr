@@ -90,14 +90,14 @@ class TxRow extends StatelessWidget {
             },
       child: Container(
         color: isSelected ? p.accent.withValues(alpha: p.isDark ? 0.16 : 0.1) : Colors.transparent,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(
           children: [
             if (selectionMode) ...[
               AnimatedContainer(
                 duration: const Duration(milliseconds: 160),
-                width: 24,
-                height: 24,
+                width: 20,
+                height: 20,
                 decoration: BoxDecoration(
                   color: isSelected ? p.accent : Colors.transparent,
                   shape: BoxShape.circle,
@@ -107,10 +107,10 @@ class TxRow extends StatelessWidget {
                   ),
                 ),
                 child: isSelected
-                    ? const Icon(Icons.check_rounded, size: 15, color: Colors.white)
+                    ? const Icon(Icons.check_rounded, size: 13.5, color: Colors.white)
                     : null,
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 7),
             ],
             CategoryBadge(
               iconName: isTransfer
@@ -119,10 +119,10 @@ class TxRow extends StatelessWidget {
                       ? category!.iconForSub(tx.subcategory!)
                       : (category?.iconName ?? 'more_horiz')),
               color: isTransfer ? p.transfer : (category?.color ?? p.textSecondary),
-              size: 42,
-              radius: 13,
+              size: 32,
+              radius: 10,
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 9),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -210,7 +210,7 @@ class TxRow extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [

@@ -592,8 +592,8 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                               child: IgnorePointer(
                                 child: Opacity(
                                   opacity: 0.2,
-                                  child: Icon(
-                                    iconForName(cat?.iconName ?? 'more_horiz'),
+                                  child: CategoryGlyph(
+                                    iconName: cat?.iconName ?? 'more_horiz',
                                     size: 108,
                                     color: Colors.white,
                                   ),

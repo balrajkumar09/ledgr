@@ -425,6 +425,112 @@ DateTime clampedMonthDate(int year, int month, int day) {
   );
 }
 
+/// Computes the date on which the most recent credit card statement (`lastBillDate`)
+/// was fully paid off, or `null` when still unpaid or when no payment/credit exists.
+///
+/// Mirrors [creditCardBilledUnbilled]:
+/// 1. Starts from `unbilledStart = lastBillDate + 1 day`.
+/// 2. Reconstructs the statement balance owed when the bill generated:
+///    `openingBilled = card.balance - unbilledRaw + totalInflowsSinceUnbilledStart`.
+/// 3. Walks inflows (`transfer` to card or `income` on card) dated `>= unbilledStart`
+///    chronologically and returns the first date cumulative inflows cover `openingBilled`.
+/// 4. If `openingBilled <= 0.005` (paid in advance before bill close), falls back to
+///    the latest payment/credit date inside the closed cycle (`prevBillClose + 1 .. lastBillDate`).
+DateTime? creditCardLastPaidDate({
+  required Account card,
+  required Iterable<Txn> allTransactions,
+  DateTime? nowOverride,
+}) {
+  final split = creditCardBilledUnbilled(
+    card: card,
+    allTransactions: allTransactions,
+    nowOverride: nowOverride,
+  );
+  // Only report a paid date when the billed portion is actually settled.
+  if (split.billed > 0.005) return null;
+
+  final bDay = (card.billingDay ?? 15).clamp(1, 31);
+  final lastBill = split.lastBillDate;
+  final unbilledStart = DateTime(lastBill.year, lastBill.month, lastBill.day + 1);
+  final prevBillClose = clampedMonthDate(lastBill.year, lastBill.month - 1, bDay);
+  final prevCycleStart = DateTime(prevBillClose.year, prevBillClose.month, prevBillClose.day + 1);
+
+  double unbilledRaw = 0;
+  final inflowsSince = <Txn>[];
+  final inflowsPrevCycle = <Txn>[];
+  final refundsSince = <Txn>[];
+
+  for (final t in allTransactions) {
+    final isIncomingPay = t.type == TxnType.transfer && t.toAccountId == card.id;
+    final isCardIncome = t.type == TxnType.income && t.accountId == card.id;
+    final isCardOut = t.accountId == card.id &&
+        (t.type == TxnType.expense || t.type == TxnType.transfer);
+
+    if (isCardOut && !t.date.isBefore(unbilledStart)) {
+      if (t.type == TxnType.expense) {
+        unbilledRaw += t.amount;
+        if (t.amount < 0) refundsSince.add(t);
+      } else {
+        unbilledRaw += t.amount + t.fee;
+      }
+    }
+
+    if ((isIncomingPay || isCardIncome) && t.amount > 0) {
+      if (!t.date.isBefore(unbilledStart)) {
+        inflowsSince.add(t);
+      } else if (!t.date.isBefore(prevCycleStart)) {
+        inflowsPrevCycle.add(t);
+      }
+    }
+  }
+
+  inflowsSince.sort((a, b) => a.date.compareTo(b.date));
+  inflowsPrevCycle.sort((a, b) => a.date.compareTo(b.date));
+
+  final totalInflowsSince = inflowsSince.fold<double>(0, (s, t) => s + t.amount);
+  // Balance equation: card.balance = openingBilled + unbilledRaw - totalInflowsSince
+  final openingBilled = card.balance - unbilledRaw + totalInflowsSince;
+
+  if (openingBilled > 0.005) {
+    double remaining = openingBilled;
+    for (final p in inflowsSince) {
+      remaining -= p.amount;
+      if (remaining <= 0.005) {
+        return DateTime(p.date.year, p.date.month, p.date.day);
+      }
+    }
+    if (inflowsSince.isNotEmpty) {
+      final last = inflowsSince.last.date;
+      return DateTime(last.year, last.month, last.day);
+    }
+    if (refundsSince.isNotEmpty) {
+      refundsSince.sort((a, b) => a.date.compareTo(b.date));
+      final last = refundsSince.last.date;
+      return DateTime(last.year, last.month, last.day);
+    }
+    return null;
+  }
+
+  // Nothing was owed at bill generation — look for an advance payment in the closed cycle.
+  if (inflowsPrevCycle.isNotEmpty) {
+    final last = inflowsPrevCycle.last.date;
+    return DateTime(last.year, last.month, last.day);
+  }
+  if (inflowsSince.isNotEmpty) {
+    final last = inflowsSince.last.date;
+    return DateTime(last.year, last.month, last.day);
+  }
+  return null;
+}
+
+/// Formats a bill payment date compactly (e.g. `28 Dec`, or `28 Dec '25` if another year).
+String formatShortBillDate(DateTime date, {DateTime? now}) {
+  final ref = now ?? DateTime.now();
+  return date.year == ref.year
+      ? DateFormat('d MMM').format(date)
+      : DateFormat("d MMM ''yy").format(date);
+}
+
 /// Resolves a [FilterPeriodPreset] to an inclusive start and exclusive end window.
 /// Returns `null` for [FilterPeriodPreset.allTime].
 /// Indian Financial Year runs 1 April – 31 March.

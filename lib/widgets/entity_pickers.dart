@@ -713,7 +713,7 @@ class _CategoryPickerBodyState extends State<_CategoryPickerBody> {
                                       child: Column(
                                         mainAxisAlignment: MainAxisAlignment.center,
                                         children: [
-                                          Icon(iconForName(c.iconName), color: c.color, size: 21),
+                                          CategoryGlyph(iconName: c.iconName, color: c.color, size: 22),
                                           const SizedBox(height: 5),
                                           Padding(
                                             padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -767,7 +767,7 @@ class _CategoryPickerBodyState extends State<_CategoryPickerBody> {
         ),
         child: Row(
           children: [
-            Icon(iconForName(cat.iconName), color: cat.color, size: 17),
+            CategoryGlyph(iconName: cat.iconName, color: cat.color, size: 19),
             const SizedBox(width: 8),
             Expanded(
               child: Text(

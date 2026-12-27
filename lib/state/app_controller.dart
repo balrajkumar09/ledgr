@@ -696,6 +696,9 @@ class AppController extends ChangeNotifier {
       cardSplit(Account card) =>
           creditCardBilledUnbilled(card: card, allTransactions: transactions);
 
+  DateTime? cardLastPaidDate(Account card) =>
+      creditCardLastPaidDate(card: card, allTransactions: transactions);
+
   Map<String, double> categoryTotals(Iterable<Txn> list, TxnType type) {
     final map = <String, double>{};
     for (final t in list) {

@@ -281,7 +281,7 @@ class _TxFilterSheetState extends State<_TxFilterSheet> {
                                     decoration: BoxDecoration(color: act ? c.color.withValues(alpha: 0.16) : Colors.transparent, borderRadius: BorderRadius.circular(12)),
                                     child: Row(
                                       children: [
-                                        Icon(iconForName(c.iconName), color: c.color, size: 16),
+                                        CategoryGlyph(iconName: c.iconName, color: c.color, size: 18),
                                         const SizedBox(width: 7),
                                         Expanded(child: Text(c.name, style: TextStyle(color: act ? c.color : p.textPrimary, fontSize: 12.2, fontWeight: act ? FontWeight.w800 : FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis)),
                                       ],

@@ -723,6 +723,10 @@ class _AccountsScreenState extends State<AccountsScreen> {
                                           ? (status.isDueSoon ? p.expense : p.warning)
                                           : (status.showBillCountdown ? p.accent : p.income));
 
+                              final paidDate = (isCard && status != null && status.isPaid)
+                                  ? ctrl.cardLastPaidDate(a)
+                                  : null;
+
                               return Column(
                                 children: [
                                   InkWell(
@@ -733,10 +737,11 @@ class _AccountsScreenState extends State<AccountsScreen> {
                                       ),
                                     ),
                                     child: isCard && split != null && status != null
-                                        // Ultra-compact single-line Credit Card row with paid check & status pill!
+                                        // Ultra-compact single-row Credit Card item: card name gets full width,
+                                        // status pill & paid date sit cleanly on a micro line inside the same 28px+ height.
                                         ? Container(
                                             color: cardRowBg,
-                                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                                             child: Row(
                                               children: [
                                                 Opacity(
@@ -745,48 +750,68 @@ class _AccountsScreenState extends State<AccountsScreen> {
                                                 ),
                                                 const SizedBox(width: 9),
                                                 Expanded(
-                                                  child: Row(
+                                                  child: Column(
+                                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                                    mainAxisSize: MainAxisSize.min,
                                                     children: [
-                                                      Flexible(
-                                                        child: Text(
-                                                          a.name,
-                                                          style: TextStyle(
-                                                            color: a.includeInTotal ? p.textPrimary : p.textTertiary,
-                                                            fontSize: 13.0,
-                                                            fontWeight: FontWeight.w700,
-                                                          ),
-                                                          maxLines: 1,
-                                                          overflow: TextOverflow.ellipsis,
-                                                        ),
-                                                      ),
-                                                      if (!a.includeInTotal) ...[
-                                                        const SizedBox(width: 4),
-                                                        Icon(Icons.remove_circle_outline_rounded, size: 12, color: p.textTertiary),
-                                                      ],
-                                                      if (status.isPaid) ...[
-                                                        const SizedBox(width: 4),
-                                                        Icon(Icons.check_circle_rounded, size: 13.5, color: p.income),
-                                                      ],
-                                                      if (!status.isPaid || status.showBillCountdown) ...[
-                                                        const SizedBox(width: 5),
-                                                        Container(
-                                                          padding: const EdgeInsets.symmetric(horizontal: 5.5, vertical: 1.5),
-                                                          decoration: BoxDecoration(
-                                                            color: pillColor.withValues(alpha: 0.14),
-                                                            borderRadius: BorderRadius.circular(6),
-                                                            border: Border.all(color: pillColor.withValues(alpha: 0.35)),
-                                                          ),
-                                                          child: Text(
-                                                            status.pillText,
-                                                            style: TextStyle(
-                                                              color: pillColor,
-                                                              fontSize: 8.6,
-                                                              fontWeight: FontWeight.w800,
-                                                              letterSpacing: 0.1,
+                                                      Row(
+                                                        children: [
+                                                          Flexible(
+                                                            child: Text(
+                                                              a.name,
+                                                              style: TextStyle(
+                                                                color: a.includeInTotal ? p.textPrimary : p.textTertiary,
+                                                                fontSize: 13.0,
+                                                                fontWeight: FontWeight.w700,
+                                                                height: 1.12,
+                                                              ),
+                                                              maxLines: 1,
+                                                              overflow: TextOverflow.ellipsis,
                                                             ),
                                                           ),
-                                                        ),
-                                                      ],
+                                                          if (!a.includeInTotal) ...[
+                                                            const SizedBox(width: 4),
+                                                            Icon(Icons.remove_circle_outline_rounded, size: 12, color: p.textTertiary),
+                                                          ],
+                                                        ],
+                                                      ),
+                                                      const SizedBox(height: 1.5),
+                                                      Row(
+                                                        children: [
+                                                          Icon(
+                                                            status.isPaid
+                                                                ? Icons.check_circle_rounded
+                                                                : (status.isOverdue ? Icons.error_rounded : Icons.schedule_rounded),
+                                                            size: 9.5,
+                                                            color: status.isPaid && status.showBillCountdown ? p.income : pillColor,
+                                                          ),
+                                                          const SizedBox(width: 3),
+                                                          Flexible(
+                                                            child: Text(
+                                                              status.isPaid
+                                                                  ? (status.showBillCountdown
+                                                                      ? (paidDate != null
+                                                                          ? 'Paid ${formatShortBillDate(paidDate)} · ${status.pillText}'
+                                                                          : status.pillText)
+                                                                      : (paidDate != null
+                                                                          ? 'Bill paid ${formatShortBillDate(paidDate)}'
+                                                                          : status.pillText))
+                                                                  : status.pillText,
+                                                              style: TextStyle(
+                                                                color: status.isPaid && !status.showBillCountdown
+                                                                    ? p.income
+                                                                    : pillColor,
+                                                                fontSize: 9.0,
+                                                                fontWeight: FontWeight.w800,
+                                                                height: 1.1,
+                                                                letterSpacing: 0.05,
+                                                              ),
+                                                              maxLines: 1,
+                                                              overflow: TextOverflow.ellipsis,
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
                                                     ],
                                                   ),
                                                 ),
