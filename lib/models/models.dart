@@ -2,6 +2,45 @@ import 'package:material_ui/material_ui.dart';
 
 enum TxnType { expense, income, transfer }
 
+/// Defines how the financial month start date is resolved for each month.
+/// Saturday and Sunday are treated as non-working days for working-day modes.
+enum MonthStartMode {
+  fixedDay,
+  lastWorkingDay,
+  secondLastWorkingDay,
+}
+
+extension MonthStartModeMeta on MonthStartMode {
+  String get label {
+    switch (this) {
+      case MonthStartMode.fixedDay:
+        return 'Fixed Date';
+      case MonthStartMode.lastWorkingDay:
+        return 'Last Working Day';
+      case MonthStartMode.secondLastWorkingDay:
+        return '2nd Last Working Day';
+    }
+  }
+
+  String get shortLabel {
+    switch (this) {
+      case MonthStartMode.fixedDay:
+        return 'Fixed';
+      case MonthStartMode.lastWorkingDay:
+        return 'Last workday';
+      case MonthStartMode.secondLastWorkingDay:
+        return '2nd last workday';
+    }
+  }
+
+  static MonthStartMode fromName(String? raw) {
+    for (final m in MonthStartMode.values) {
+      if (m.name == raw) return m;
+    }
+    return MonthStartMode.fixedDay;
+  }
+}
+
 enum AccountGroup {
   cash,
   bank,

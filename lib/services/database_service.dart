@@ -455,6 +455,54 @@ class DatabaseService {
     });
   }
 
+  /// Atomically applies category/subcategory/tag migration across transactions,
+  /// categories, bookmarks, recurring rules, and budgets inside one SQLite transaction.
+  Future<void> applyCategoryMigrationBatch({
+    required List<({String id, String? categoryId, String? subcategory, String tag})> txUpdates,
+    List<Category> upsertCategories = const [],
+    List<String> deleteCategoryIds = const [],
+    List<Bookmark> upsertBookmarks = const [],
+    List<RecurringRule> upsertRecurring = const [],
+    List<Budget> upsertBudgets = const [],
+    List<String> deleteBudgetIds = const [],
+  }) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      final batch = txn.batch();
+      for (final u in txUpdates) {
+        batch.update(
+          'transactions',
+          {
+            'category_id': u.categoryId,
+            'subcategory': u.subcategory,
+            'tag': u.tag,
+          },
+          where: 'id = ?',
+          whereArgs: [u.id],
+        );
+      }
+      for (final c in upsertCategories) {
+        batch.insert('categories', c.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final id in deleteCategoryIds) {
+        batch.delete('categories', where: 'id = ?', whereArgs: [id]);
+      }
+      for (final b in upsertBookmarks) {
+        batch.insert('bookmarks', b.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final r in upsertRecurring) {
+        batch.insert('recurring_rules', r.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final bg in upsertBudgets) {
+        batch.insert('budgets', bg.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final id in deleteBudgetIds) {
+        batch.delete('budgets', where: 'id = ?', whereArgs: [id]);
+      }
+      await batch.commit(noResult: true);
+    });
+  }
+
   // ---- ACCOUNTS CRUD ----
   Future<void> upsertAccount(Account a) async {
     final db = await database;

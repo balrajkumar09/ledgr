@@ -7,6 +7,7 @@ import '../theme/ledgr_theme.dart';
 import '../widgets/category_icon.dart';
 import '../widgets/confirm_delete.dart';
 import '../widgets/motion.dart';
+import 'category_migration_screen.dart';
 
 class CategoriesScreen extends StatefulWidget {
   const CategoriesScreen({super.key, required this.ctrl});
@@ -28,7 +29,24 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
         final list = widget.ctrl.categoriesFor(_tab);
         return Scaffold(
           backgroundColor: p.bg,
-          appBar: AppBar(title: const Text('Categories')),
+          appBar: AppBar(
+            title: const Text('Categories'),
+            actions: [
+              IconButton(
+                tooltip: 'Migrate categories',
+                icon: Icon(Icons.drive_file_move_outlined, color: p.textPrimary),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => CategoryMigrationScreen(
+                      ctrl: widget.ctrl,
+                      initialType: _tab,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
           floatingActionButton: FloatingActionButton.extended(
             backgroundColor: _tab == TxnType.expense ? p.expense : p.income,
             onPressed: () => _openEditor(context, null),

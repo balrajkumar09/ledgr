@@ -132,13 +132,14 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
     }
 
     final targetMonth = DateTime(now.year, now.month + offset);
-    final (start, endExclusive) = monthCycleWindow(
+    final (start, endExclusive) = widget.ctrl.cycleWindow(
       targetMonth.year,
       targetMonth.month,
-      widget.ctrl.monthStartDay,
     );
     final endInclusive = endExclusive.subtract(const Duration(days: 1));
-    final subtitle = widget.ctrl.monthStartDay == 1
+    final isStandard = widget.ctrl.monthStartMode == MonthStartMode.fixedDay &&
+        widget.ctrl.monthStartDay == 1;
+    final subtitle = isStandard
         ? (offset == 0 ? 'CURRENT MONTH' : 'MONTHLY LEDGER')
         : '${DateFormat('d MMM').format(start)} – ${DateFormat('d MMM yyyy').format(endInclusive)}';
     return (

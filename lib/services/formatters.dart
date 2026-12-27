@@ -60,18 +60,132 @@ String currencySymbol(String code) {
       .symbol;
 }
 
-/// Returns the inclusive start and exclusive end of a financial month window
-/// respecting Money Manager's custom "Month Start Day" (e.g. salary day 1..28).
-(DateTime start, DateTime end) monthCycleWindow(int year, int month, int startDay) {
-  final clamped = startDay.clamp(1, 28);
-  if (clamped == 1) {
+/// Returns the day-of-month (1..31) for the [nthFromEnd]-th working day (Mon–Fri)
+/// of [year]/[month]. Saturdays and Sundays are treated as non-working days.
+/// For example, `nthFromEnd: 1` is the last working day and `2` is the second-last.
+int resolveWorkingDayOfMonth(int year, int month, {int nthFromEnd = 1}) {
+  final lastDay = DateTime(year, month + 1, 0).day;
+  var found = 0;
+  for (var d = lastDay; d >= 1; d--) {
+    final wd = DateTime(year, month, d).weekday;
+    if (wd != DateTime.saturday && wd != DateTime.sunday) {
+      found++;
+      if (found == nthFromEnd) return d;
+    }
+  }
+  return lastDay;
+}
+
+/// Resolves the actual start day-of-month for a given calendar `(year, month)`.
+int resolveMonthStartDay(
+  int year,
+  int month,
+  int startDay, {
+  MonthStartMode mode = MonthStartMode.fixedDay,
+}) {
+  switch (mode) {
+    case MonthStartMode.lastWorkingDay:
+      return resolveWorkingDayOfMonth(year, month, nthFromEnd: 1);
+    case MonthStartMode.secondLastWorkingDay:
+      return resolveWorkingDayOfMonth(year, month, nthFromEnd: 2);
+    case MonthStartMode.fixedDay:
+      final lastDay = DateTime(year, month + 1, 0).day;
+      return startDay.clamp(1, lastDay);
+  }
+}
+
+/// True when the cycle start rule falls after the 15th (so entries from prev-month
+/// start day through current-month end appear under the *next* month's label, e.g.
+/// 17 Nov – 16 Dec appears under December).
+bool monthStartUsesNextMonthLabel(
+  int startDay, {
+  MonthStartMode mode = MonthStartMode.fixedDay,
+}) {
+  return mode != MonthStartMode.fixedDay || startDay > 15;
+}
+
+/// Returns the inclusive start and exclusive end of the financial month labeled `(year, month)`.
+///
+/// - When `mode == fixedDay` and `startDay <= 15`: starts on `(year, month, startDay)` and runs
+///   until `(year, month + 1, startDay)` (exclusive).
+/// - When `mode == fixedDay` and `startDay > 15` (e.g. 17th): starts in the **previous** month
+///   (`17 Nov`) and runs until `(year, month, 17)` (exclusive → includes up to `16 Dec`),
+///   so `17 Nov` appears under **December**.
+/// - When `mode` is `lastWorkingDay` or `secondLastWorkingDay`: always uses Mon–Fri working days
+///   (skipping Sat/Sun), always starts in the **previous** month (e.g. 2nd last working day of Nov
+///   to day before 2nd last working day of Dec under **December**).
+(DateTime start, DateTime end) monthCycleWindow(
+  int year,
+  int month,
+  int startDay, {
+  MonthStartMode mode = MonthStartMode.fixedDay,
+}) {
+  if (mode == MonthStartMode.fixedDay && startDay <= 1) {
     final s = DateTime(year, month, 1);
     final e = DateTime(year, month + 1, 1);
     return (s, e);
   }
-  final s = DateTime(year, month, clamped);
-  final e = DateTime(year, month + 1, clamped);
-  return (s, e);
+
+  if (monthStartUsesNextMonthLabel(startDay, mode: mode)) {
+    final prevMonth = DateTime(year, month - 1);
+    final sDay = resolveMonthStartDay(prevMonth.year, prevMonth.month, startDay, mode: mode);
+    final eDay = resolveMonthStartDay(year, month, startDay, mode: mode);
+    return (DateTime(prevMonth.year, prevMonth.month, sDay), DateTime(year, month, eDay));
+  }
+
+  final nextMonth = DateTime(year, month + 1);
+  final sDay = resolveMonthStartDay(year, month, startDay, mode: mode);
+  final eDay = resolveMonthStartDay(nextMonth.year, nextMonth.month, startDay, mode: mode);
+  return (DateTime(year, month, sDay), DateTime(nextMonth.year, nextMonth.month, eDay));
+}
+
+/// Returns the labeled financial month (`DateTime(y, m, 1)`) containing [date].
+DateTime financialMonthForDate(
+  DateTime date,
+  int startDay, {
+  MonthStartMode mode = MonthStartMode.fixedDay,
+}) {
+  final dayOnly = DateTime(date.year, date.month, date.day);
+  for (final offset in const [-1, 0, 1]) {
+    final candidate = DateTime(dayOnly.year, dayOnly.month + offset, 1);
+    final (s, e) = monthCycleWindow(candidate.year, candidate.month, startDay, mode: mode);
+    if (!dayOnly.isBefore(s) && dayOnly.isBefore(e)) {
+      return candidate;
+    }
+  }
+  return DateTime(dayOnly.year, dayOnly.month, 1);
+}
+
+/// Human-friendly summary label for the active month-start setting.
+String monthStartSummaryLabel(
+  int startDay, {
+  MonthStartMode mode = MonthStartMode.fixedDay,
+}) {
+  switch (mode) {
+    case MonthStartMode.lastWorkingDay:
+      return 'Last working day (Mon–Fri)';
+    case MonthStartMode.secondLastWorkingDay:
+      return '2nd last working day (Mon–Fri)';
+    case MonthStartMode.fixedDay:
+      return startDay > 15
+          ? 'Day $startDay (next month cycle)'
+          : 'Day $startDay';
+  }
+}
+
+/// Ultra-short summary for collapsed section subtitles.
+String monthStartShortLabel(
+  int startDay, {
+  MonthStartMode mode = MonthStartMode.fixedDay,
+}) {
+  switch (mode) {
+    case MonthStartMode.lastWorkingDay:
+      return 'Last workday';
+    case MonthStartMode.secondLastWorkingDay:
+      return '2nd last workday';
+    case MonthStartMode.fixedDay:
+      return 'Day $startDay';
+  }
 }
 
 DateTime nextRecurringDate(
@@ -541,6 +655,7 @@ String formatShortBillDate(DateTime date, {DateTime? now}) {
   DateTime? customStart,
   DateTime? customEnd,
   int monthStartDay = 1,
+  MonthStartMode monthStartMode = MonthStartMode.fixedDay,
 }) {
   final ref = referenceDate ?? DateTime.now();
   switch (preset) {
@@ -551,7 +666,7 @@ String formatShortBillDate(DateTime date, {DateTime? now}) {
       final monday = today.subtract(Duration(days: (today.weekday - 1)));
       return (monday, monday.add(const Duration(days: 7)));
     case FilterPeriodPreset.monthly:
-      return monthCycleWindow(ref.year, ref.month, monthStartDay);
+      return monthCycleWindow(ref.year, ref.month, monthStartDay, mode: monthStartMode);
     case FilterPeriodPreset.yearly:
       return (DateTime(ref.year, 1, 1), DateTime(ref.year + 1, 1, 1));
     case FilterPeriodPreset.financialYear:

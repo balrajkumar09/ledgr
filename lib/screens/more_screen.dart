@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import '../models/models.dart';
@@ -17,6 +18,7 @@ import '../widgets/motion.dart';
 import 'bookmarks_screen.dart';
 import 'budgets_sheet.dart';
 import 'categories_screen.dart';
+import 'category_migration_screen.dart';
 import 'cloud_backup_screen.dart';
 import 'recurring_screen.dart';
 import 'tags_screen.dart';
@@ -196,6 +198,15 @@ class _MoreScreenState extends State<MoreScreen> {
                   _div(p),
                   _tile(
                     context,
+                    icon: Icons.drive_file_move_rounded,
+                    color: p.accent,
+                    title: 'Migrate Categories',
+                    subtitle: 'Move entries between categories/subcategories & tag them',
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CategoryMigrationScreen(ctrl: ctrl))),
+                  ),
+                  _div(p),
+                  _tile(
+                    context,
                     icon: Icons.sell_rounded,
                     color: p.accent,
                     title: 'Tags',
@@ -242,7 +253,7 @@ class _MoreScreenState extends State<MoreScreen> {
               context,
               keyId: 'preferences',
               title: 'PREFERENCES',
-              summary: '${curr.code} · Cycle day ${ctrl.monthStartDay} · ${ctrl.hideBalances ? 'Privacy On' : 'Visible'}',
+              summary: '${curr.code} · ${monthStartShortLabel(ctrl.monthStartDay, mode: ctrl.monthStartMode)} · ${ctrl.hideBalances ? 'Privacy On' : 'Visible'}',
               icon: Icons.tune_rounded,
               color: p.warning,
               child: Column(
@@ -280,8 +291,8 @@ class _MoreScreenState extends State<MoreScreen> {
                     context,
                     icon: Icons.calendar_month_rounded,
                     color: p.accent,
-                    title: 'Month Start Day',
-                    subtitle: 'Salary / billing cycle starts on day ${ctrl.monthStartDay}',
+                    title: 'Month Start Date',
+                    subtitle: monthStartSummaryLabel(ctrl.monthStartDay, mode: ctrl.monthStartMode),
                     onTap: () => _pickStartDay(context),
                   ),
                   _div(p),
@@ -579,7 +590,7 @@ class _MoreScreenState extends State<MoreScreen> {
             const SizedBox(height: 20),
             Center(
               child: Text(
-                'LEDGR v1.19.0 · BRAND LOGOS & POLISH',
+                'LEDGR v1.20.0 · SMART CYCLES & MIGRATION',
                 style: microLabel(p.textTertiary, size: 9.5, spacing: 1.5),
               ),
             ),
@@ -1078,43 +1089,212 @@ class _MoreScreenState extends State<MoreScreen> {
 
   void _pickStartDay(BuildContext context) {
     final p = context.p;
+    final ctrl = widget.ctrl;
+    var selectedMode = ctrl.monthStartMode;
+    var selectedDay = ctrl.monthStartDay.clamp(1, 31);
+    final now = DateTime.now();
+
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: p.surface,
-      builder: (_) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('FINANCIAL MONTH START DAY', style: microLabel(p.textSecondary)),
-              const SizedBox(height: 6),
-              Text('Match your salary credit date (e.g. 1st, 5th, or 25th).', style: TextStyle(color: p.textTertiary, fontSize: 12)),
-              const SizedBox(height: 14),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: List.generate(28, (i) {
-                  final d = i + 1;
-                  final active = d == widget.ctrl.monthStartDay;
-                  return ChoiceChip(
-                    label: Text('$d'),
-                    selected: active,
-                    selectedColor: p.accent.withValues(alpha: 0.22),
-                    backgroundColor: p.surfaceElevated,
-                    labelStyle: TextStyle(color: active ? p.accent : p.textPrimary, fontWeight: FontWeight.w700),
-                    side: BorderSide(color: active ? p.accent : p.border),
-                    onSelected: (_) {
-                      widget.ctrl.setMonthStartDay(d);
-                      Navigator.pop(context);
-                    },
-                  );
-                }),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) {
+          final nextMonthLabel = monthStartUsesNextMonthLabel(selectedDay, mode: selectedMode);
+          final previewBase = financialMonthForDate(now, selectedDay, mode: selectedMode);
+          final previews = List.generate(4, (i) {
+            final m = DateTime(previewBase.year, previewBase.month + i, 1);
+            final (ws, we) = monthCycleWindow(m.year, m.month, selectedDay, mode: selectedMode);
+            final endInc = we.subtract(const Duration(days: 1));
+            return (
+              month: DateFormat('MMM yyyy').format(m),
+              range: '${DateFormat('d MMM').format(ws)} – ${DateFormat('d MMM').format(endInc)}',
+            );
+          });
+
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(color: p.borderStrong, borderRadius: BorderRadius.circular(2)),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text('FINANCIAL MONTH START DATE', style: microLabel(p.textSecondary)),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Sat & Sun are treated as non-working days. Cycles starting after the 15th are labeled under the next month (e.g. 17 Nov → December).',
+                    style: TextStyle(color: p.textTertiary, fontSize: 11.8),
+                  ),
+                  const SizedBox(height: 14),
+                  // Mode options
+                  for (final m in MonthStartMode.values) ...[
+                    InkWell(
+                      borderRadius: BorderRadius.circular(13),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        setS(() => selectedMode = m);
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        margin: const EdgeInsets.only(bottom: 7),
+                        decoration: BoxDecoration(
+                          color: selectedMode == m ? p.accent.withValues(alpha: 0.14) : p.surfaceElevated,
+                          borderRadius: BorderRadius.circular(13),
+                          border: Border.all(
+                            color: selectedMode == m ? p.accent : p.border,
+                            width: selectedMode == m ? 1.4 : 1.0,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              selectedMode == m ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+                              size: 19,
+                              color: selectedMode == m ? p.accent : p.textTertiary,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    m.label,
+                                    style: TextStyle(
+                                      color: p.textPrimary,
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    switch (m) {
+                                      MonthStartMode.fixedDay =>
+                                        'Day $selectedDay of every month (clamped to month end)',
+                                      MonthStartMode.lastWorkingDay =>
+                                        'Last weekday (Mon–Fri) before month end',
+                                      MonthStartMode.secondLastWorkingDay =>
+                                        'Second-last weekday (Mon–Fri) — matches salary credit',
+                                    },
+                                    style: TextStyle(color: p.textTertiary, fontSize: 11),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (selectedMode == MonthStartMode.fixedDay) ...[
+                    const SizedBox(height: 6),
+                    Text('SELECT DATE (1–31)', style: microLabel(p.textTertiary, size: 9)),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: List.generate(31, (i) {
+                        final d = i + 1;
+                        final active = d == selectedDay;
+                        final isNextMonth = d > 15;
+                        return ChoiceChip(
+                          label: Text('$d'),
+                          visualDensity: VisualDensity.compact,
+                          selected: active,
+                          selectedColor: p.accent.withValues(alpha: 0.22),
+                          backgroundColor: isNextMonth
+                              ? p.surfaceElevated.withValues(alpha: 0.9)
+                              : p.surfaceElevated,
+                          labelStyle: TextStyle(
+                            color: active ? p.accent : (isNextMonth ? p.textPrimary : p.textSecondary),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          side: BorderSide(color: active ? p.accent : p.border),
+                          onSelected: (_) => setS(() => selectedDay = d),
+                        );
+                      }),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      nextMonthLabel
+                          ? 'Day $selectedDay > 15: entries from day $selectedDay onward appear under the next month.'
+                          : 'Day $selectedDay ≤ 15: cycle stays under the same calendar month.',
+                      style: TextStyle(color: p.accent, fontSize: 11, fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  // Live Preview Box
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: p.surfaceElevated,
+                      borderRadius: BorderRadius.circular(13),
+                      border: Border.all(color: p.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('RESOLVED CYCLE PREVIEW', style: microLabel(p.textTertiary, size: 8.8)),
+                        const SizedBox(height: 6),
+                        for (final row in previews)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2.5),
+                            child: Row(
+                              children: [
+                                Text(
+                                  row.month,
+                                  style: TextStyle(
+                                    color: p.textPrimary,
+                                    fontSize: 12.2,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const Spacer(),
+                                Text(
+                                  row.range,
+                                  style: numericStyle(
+                                    color: p.income,
+                                    size: 11.8,
+                                    weight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: p.accent,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                      ),
+                      onPressed: () {
+                        HapticFeedback.mediumImpact();
+                        ctrl.setMonthStartConfig(mode: selectedMode, day: selectedDay);
+                        Navigator.pop(ctx);
+                      },
+                      child: const Text('Save Month Start Rule', style: TextStyle(fontWeight: FontWeight.w800)),
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }

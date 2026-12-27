@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/models.dart';
+import '../services/category_migration.dart';
 import '../services/database_service.dart';
 import '../services/formatters.dart';
 import '../services/insights_engine.dart';
@@ -27,6 +28,7 @@ class AppController extends ChangeNotifier {
   String primaryCurrency = 'INR';
   bool indianGrouping = true;
   int monthStartDay = 1;
+  MonthStartMode monthStartMode = MonthStartMode.fixedDay;
   bool hideBalances = false;
   bool hapticsEnabled = true;
   bool showSampleBanner = true;
@@ -128,6 +130,8 @@ class AppController extends ChangeNotifier {
     primaryCurrency = p.getString('currency') ?? 'INR';
     indianGrouping = p.getBool('indian_grouping') ?? true;
     monthStartDay = p.getInt('month_start_day') ?? 1;
+    monthStartMode = MonthStartModeMeta.fromName(p.getString('month_start_mode'));
+    selectedMonth = financialMonthForDate(DateTime.now(), monthStartDay, mode: monthStartMode);
     hideBalances = p.getBool('hide_balances') ?? false;
     hapticsEnabled = p.getBool('haptics') ?? true;
     showSampleBanner = p.getBool('show_sample_banner') ?? true;
@@ -218,7 +222,8 @@ class AppController extends ChangeNotifier {
   // ---- HOME SCREEN WIDGET SYNC ----
   Future<void> _syncWidgets() async {
     final now = DateTime.now();
-    final (ws, we) = monthCycleWindow(now.year, now.month, monthStartDay);
+    final fm = financialMonthForDate(now, monthStartDay, mode: monthStartMode);
+    final (ws, we) = cycleWindow(fm.year, fm.month);
     final mTxns = transactionsInRange(ws, we);
     final mTot = totalsFor(mTxns);
     final todaySpend = transactions
@@ -509,11 +514,27 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> setMonthStartDay(int day) async {
-    monthStartDay = day.clamp(1, 28);
+    await setMonthStartConfig(mode: MonthStartMode.fixedDay, day: day);
+  }
+
+  Future<void> setMonthStartConfig({
+    required MonthStartMode mode,
+    int? day,
+  }) async {
+    monthStartMode = mode;
+    if (day != null) monthStartDay = day.clamp(1, 31);
+    await _prefs?.setString('month_start_mode', monthStartMode.name);
     await _prefs?.setInt('month_start_day', monthStartDay);
+    selectedMonth = financialMonthForDate(DateTime.now(), monthStartDay, mode: monthStartMode);
     notifyListeners();
     _syncWidgets();
   }
+
+  (DateTime start, DateTime end) cycleWindow(int year, int month) =>
+      monthCycleWindow(year, month, monthStartDay, mode: monthStartMode);
+
+  DateTime get currentFinancialMonth =>
+      financialMonthForDate(DateTime.now(), monthStartDay, mode: monthStartMode);
 
   Future<void> toggleHideBalances() async {
     hideBalances = !hideBalances;
@@ -605,7 +626,7 @@ class AppController extends ChangeNotifier {
 
   // ---- FILTERED QUERIES ----
   (DateTime start, DateTime end) get activeWindow =>
-      monthCycleWindow(selectedMonth.year, selectedMonth.month, monthStartDay);
+      cycleWindow(selectedMonth.year, selectedMonth.month);
 
   List<Txn> transactionsInRange(DateTime start, DateTime end) {
     return transactions
@@ -712,7 +733,7 @@ class AppController extends ChangeNotifier {
   List<({String label, double income, double expense})> monthlySeriesForYear(int year) {
     const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     return List.generate(12, (idx) {
-      final (s, e) = monthCycleWindow(year, idx + 1, monthStartDay);
+      final (s, e) = cycleWindow(year, idx + 1);
       final totals = totalsFor(transactionsInRange(s, e));
       return (label: names[idx], income: totals.income, expense: totals.expense);
     });
@@ -1132,6 +1153,7 @@ class AppController extends ChangeNotifier {
       customStart: filter.customStart,
       customEnd: filter.customEnd,
       monthStartDay: monthStartDay,
+      monthStartMode: monthStartMode,
     );
     final q = filter.query.trim().toLowerCase();
     final catMap = categoryMap;
@@ -1380,7 +1402,7 @@ class AppController extends ChangeNotifier {
     final now = selectedMonth;
     return List.generate(6, (i) {
       final m = DateTime(now.year, now.month - (5 - i));
-      final (s, e) = monthCycleWindow(m.year, m.month, monthStartDay);
+      final (s, e) = cycleWindow(m.year, m.month);
       double total = 0;
       for (final t in transactionsInRange(s, e)) {
         if (t.type == type && (t.categoryId ?? 'other') == categoryId) total += t.amount;
@@ -1401,7 +1423,7 @@ class AppController extends ChangeNotifier {
     final filterSubs = subcategories.isNotEmpty;
     return List.generate(months, (i) {
       final m = DateTime(anchorMonth.year, anchorMonth.month - (months - 1 - i));
-      final (s, e) = monthCycleWindow(m.year, m.month, monthStartDay);
+      final (s, e) = cycleWindow(m.year, m.month);
       double total = 0;
       for (final t in transactionsInRange(s, e)) {
         if (t.type != type || (t.categoryId ?? 'other') != categoryId) continue;
@@ -1611,6 +1633,319 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  /// Atomically migrates matching transactions (and optionally bookmarks, recurring rules,
+  /// budgets, subcategory icons, and source cleanup) from one category/subcategory scope to another.
+  /// Returns a [CategoryMigrationResult] carrying a full undo snapshot.
+  Future<CategoryMigrationResult> executeCategoryMigration(
+    CategoryMigrationPlan plan,
+  ) async {
+    final srcCat = categoryMap[plan.sourceCategoryId];
+    final dstCat = categoryMap[plan.targetCategoryId];
+    if (srcCat == null || dstCat == null) {
+      throw StateError('Source or destination category not found.');
+    }
+
+    final changes = previewCategoryMigration(plan: plan, transactions: transactions);
+    final txUpdates = changes
+        .map((c) => (
+              id: c.tx.id,
+              categoryId: c.newCategoryId,
+              subcategory: c.newSubcategory,
+              tag: c.newTag,
+            ))
+        .toList();
+
+    final prevCategories = <Category>[srcCat, if (dstCat.id != srcCat.id) dstCat];
+    final upsertCategories = <Category>[];
+    final deleteCategoryIds = <String>[];
+
+    // Ensure destination category contains any new/kept subcategory names & optional icons.
+    var nextDstSubs = List<String>.from(dstCat.subcategories);
+    var nextDstIcons = Map<String, String>.from(dstCat.subcategoryIcons);
+    var dstChanged = false;
+
+    void ensureTargetSub(String name, {String? copyIconFromSub}) {
+      if (name.trim().isEmpty) return;
+      if (!nextDstSubs.contains(name)) {
+        nextDstSubs.add(name);
+        dstChanged = true;
+      }
+      if (plan.copySubIcons && !nextDstIcons.containsKey(name)) {
+        final srcIcon = copyIconFromSub != null
+            ? srcCat.subcategoryIcons[copyIconFromSub]
+            : null;
+        final fallback = srcIcon ??
+            (plan.sourceSubcategories.length == 1
+                ? srcCat.subcategoryIcons[plan.sourceSubcategories.first]
+                : null);
+        if (fallback != null && fallback.isNotEmpty) {
+          nextDstIcons[name] = fallback;
+          dstChanged = true;
+        }
+      }
+    }
+
+    if (plan.targetSubMode == MigrationTargetSubMode.specific) {
+      final tName = plan.targetSubcategory?.trim() ?? '';
+      if (tName.isNotEmpty) {
+        ensureTargetSub(tName);
+      }
+    } else if (plan.targetSubMode == MigrationTargetSubMode.keepOriginal) {
+      for (final c in changes) {
+        final sub = c.newSubcategory;
+        if (sub != null && sub.isNotEmpty) {
+          ensureTargetSub(sub, copyIconFromSub: c.oldSubcategory);
+        }
+      }
+    }
+
+    // Optional source subcategory cleanup (only removes subcategories that have 0 remaining txns).
+    var removedSubCount = 0;
+    var nextSrcSubs = List<String>.from(srcCat.subcategories);
+    var nextSrcIcons = Map<String, String>.from(srcCat.subcategoryIcons);
+    var srcChanged = false;
+
+    if (plan.deleteSourceSubcategoriesIfEmpty && plan.subScope == MigrationSubScope.specific) {
+      final movedById = {for (final c in changes) c.tx.id: c};
+      for (final sub in plan.sourceSubcategories) {
+        // Don't delete if target IS the exact same category & subcategory!
+        if (plan.isSameCategory &&
+            plan.targetSubMode == MigrationTargetSubMode.specific &&
+            plan.targetSubcategory?.trim() == sub) {
+          continue;
+        }
+        if (plan.isSameCategory && plan.targetSubMode == MigrationTargetSubMode.keepOriginal) {
+          continue;
+        }
+        var stillUsed = false;
+        for (final tx in transactions) {
+          final effCat = movedById[tx.id]?.newCategoryId ?? tx.categoryId;
+          final effSub = movedById[tx.id]?.newSubcategory ?? tx.subcategory;
+          if (tx.type == plan.type && effCat == plan.sourceCategoryId && effSub == sub) {
+            stillUsed = true;
+            break;
+          }
+        }
+        if (!stillUsed && nextSrcSubs.remove(sub)) {
+          nextSrcIcons.remove(sub);
+          removedSubCount++;
+          srcChanged = true;
+        }
+      }
+    }
+
+    if (plan.isSameCategory) {
+      // Merge both sub lists/icons cleanly into one updated Category row.
+      final mergedSubs = <String>[...nextDstSubs];
+      if (srcChanged) {
+        mergedSubs.removeWhere((s) => !nextSrcSubs.contains(s));
+      }
+      final mergedIcons = Map<String, String>.from(nextDstIcons);
+      if (srcChanged) {
+        mergedIcons.removeWhere((k, _) => !mergedSubs.contains(k));
+      }
+      if (dstChanged || srcChanged) {
+        upsertCategories.add(dstCat.copyWith(
+          subcategories: mergedSubs,
+          subcategoryIcons: mergedIcons,
+        ));
+      }
+    } else {
+      if (dstChanged) {
+        upsertCategories.add(dstCat.copyWith(
+          subcategories: nextDstSubs,
+          subcategoryIcons: nextDstIcons,
+        ));
+      }
+      if (plan.deleteSourceCategoryIfEmpty) {
+        final remainingWhole = remainingTxCountInSource(
+          plan: plan,
+          allTransactions: transactions,
+          changes: changes,
+          wholeCategory: true,
+        );
+        if (remainingWhole == 0) {
+          deleteCategoryIds.add(srcCat.id);
+        } else if (srcChanged) {
+          upsertCategories.add(srcCat.copyWith(
+            subcategories: nextSrcSubs,
+            subcategoryIcons: nextSrcIcons,
+          ));
+        }
+      } else if (srcChanged) {
+        upsertCategories.add(srcCat.copyWith(
+          subcategories: nextSrcSubs,
+          subcategoryIcons: nextSrcIcons,
+        ));
+      }
+    }
+
+    // Optional Bookmarks update
+    final prevBookmarks = <Bookmark>[];
+    final upsertBookmarks = <Bookmark>[];
+    if (plan.updateBookmarks) {
+      for (final bm in bookmarks) {
+        if (!plan.matchesCategoryAndSub(bm.type, bm.categoryId, bm.subcategory)) continue;
+        final nextSub = plan.resolveTargetSubcategory(bm.subcategory);
+        if (bm.categoryId == plan.targetCategoryId && (bm.subcategory ?? '') == (nextSub ?? '')) {
+          continue;
+        }
+        prevBookmarks.add(bm);
+        upsertBookmarks.add(Bookmark(
+          id: bm.id,
+          label: bm.label,
+          type: bm.type,
+          amount: bm.amount,
+          accountId: bm.accountId,
+          toAccountId: bm.toAccountId,
+          categoryId: plan.targetCategoryId,
+          subcategory: nextSub,
+          note: bm.note,
+        ));
+      }
+    }
+
+    // Optional Recurring Rules update
+    final prevRecurring = <RecurringRule>[];
+    final upsertRecurring = <RecurringRule>[];
+    if (plan.updateRecurring) {
+      for (final r in recurringRules) {
+        if (!plan.matchesCategoryAndSub(r.type, r.categoryId, r.subcategory)) continue;
+        final nextSub = plan.resolveTargetSubcategory(r.subcategory);
+        if (r.categoryId == plan.targetCategoryId && (r.subcategory ?? '') == (nextSub ?? '')) {
+          continue;
+        }
+        prevRecurring.add(r);
+        upsertRecurring.add(r.copyWith(
+          categoryId: plan.targetCategoryId,
+          subcategory: nextSub,
+          clearSubcategory: nextSub == null,
+        ));
+      }
+    }
+
+    // Optional Budgets move / merge (expense budgets)
+    final prevBudgets = <Budget>[];
+    final upsertBudgets = <Budget>[];
+    final deleteBudgetIds = <String>[];
+    if (plan.moveBudgets && plan.type == TxnType.expense) {
+      final matching = budgets
+          .where((b) => plan.matchesCategoryAndSub(TxnType.expense, b.categoryId, b.subcategory))
+          .toList();
+      final byScope = <String, Budget>{
+        for (final b in budgets) '${b.categoryId ?? ''}|${b.subcategory ?? ''}': b,
+      };
+      for (final b in matching) {
+        final nextSub = plan.resolveTargetSubcategory(b.subcategory);
+        final targetKey = '${plan.targetCategoryId}|${nextSub ?? ''}';
+        if (b.categoryId == plan.targetCategoryId && (b.subcategory ?? '') == (nextSub ?? '')) {
+          continue;
+        }
+        prevBudgets.add(b);
+        final existingTarget = byScope[targetKey];
+        if (existingTarget != null && existingTarget.id != b.id) {
+          // Merge limit into existing target budget
+          if (!prevBudgets.any((pb) => pb.id == existingTarget.id)) {
+            prevBudgets.add(existingTarget);
+          }
+          final merged = Budget(
+            id: existingTarget.id,
+            categoryId: existingTarget.categoryId,
+            subcategory: existingTarget.subcategory,
+            limitAmount: existingTarget.limitAmount + b.limitAmount,
+            alertThreshold: existingTarget.alertThreshold,
+            rollover: existingTarget.rollover,
+          );
+          byScope[targetKey] = merged;
+          upsertBudgets.removeWhere((ub) => ub.id == merged.id);
+          upsertBudgets.add(merged);
+          deleteBudgetIds.add(b.id);
+        } else {
+          final moved = Budget(
+            id: b.id,
+            categoryId: plan.targetCategoryId,
+            subcategory: nextSub,
+            limitAmount: b.limitAmount,
+            alertThreshold: b.alertThreshold,
+            rollover: b.rollover,
+          );
+          byScope[targetKey] = moved;
+          upsertBudgets.add(moved);
+        }
+      }
+    }
+
+    await _db.applyCategoryMigrationBatch(
+      txUpdates: txUpdates,
+      upsertCategories: upsertCategories,
+      deleteCategoryIds: deleteCategoryIds,
+      upsertBookmarks: upsertBookmarks,
+      upsertRecurring: upsertRecurring,
+      upsertBudgets: upsertBudgets,
+      deleteBudgetIds: deleteBudgetIds,
+    );
+
+    // Ensure any newly added tags are also tracked in managedTags
+    if (plan.tagAction == MigrationTagAction.add ||
+        plan.tagAction == MigrationTagAction.replace) {
+      var tagsDirty = false;
+      for (final raw in parseTags(plan.tags.join(','))) {
+        if (!managedTags.any((m) => m.toLowerCase() == raw.toLowerCase())) {
+          managedTags.add(raw);
+          tagsDirty = true;
+        }
+      }
+      if (tagsDirty) {
+        managedTags.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+        await _persistManagedTags();
+      }
+    }
+
+    if (deleteCategoryIds.contains(srcCat.id) && fixedCategoryIds.remove(srcCat.id)) {
+      await _prefs?.setStringList('fixed_category_ids', fixedCategoryIds.toList());
+    }
+
+    await reloadAll();
+
+    return CategoryMigrationResult(
+      txCount: txUpdates.length,
+      bookmarkCount: upsertBookmarks.length,
+      recurringCount: upsertRecurring.length,
+      budgetCount: prevBudgets.isEmpty ? 0 : (upsertBudgets.length + deleteBudgetIds.length),
+      removedSubCount: removedSubCount,
+      deletedSourceCategory: deleteCategoryIds.isNotEmpty,
+      undoState: CategoryMigrationUndoState(
+        txChanges: changes,
+        previousCategories: prevCategories,
+        previousBookmarks: prevBookmarks,
+        previousRecurring: prevRecurring,
+        previousBudgets: prevBudgets,
+        deletedCategoryId: deleteCategoryIds.isEmpty ? null : deleteCategoryIds.first,
+      ),
+    );
+  }
+
+  /// Restores every transaction, category, bookmark, recurring rule, and budget touched
+  /// by a previous [executeCategoryMigration] call atomically.
+  Future<void> undoCategoryMigration(CategoryMigrationUndoState undo) async {
+    final txUpdates = undo.txChanges
+        .map((c) => (
+              id: c.tx.id,
+              categoryId: c.oldCategoryId,
+              subcategory: c.oldSubcategory,
+              tag: c.oldTag,
+            ))
+        .toList();
+    await _db.applyCategoryMigrationBatch(
+      txUpdates: txUpdates,
+      upsertCategories: undo.previousCategories,
+      upsertBookmarks: undo.previousBookmarks,
+      upsertRecurring: undo.previousRecurring,
+      upsertBudgets: undo.previousBudgets,
+    );
+    await reloadAll();
+  }
+
   Future<void> saveBudget(Budget b) async {
     await _db.upsertBudget(b);
     await reloadAll();
@@ -1813,6 +2148,7 @@ class AppController extends ChangeNotifier {
         'currency': primaryCurrency,
         'indian_grouping': indianGrouping ? '1' : '0',
         'month_start_day': monthStartDay.toString(),
+        'month_start_mode': monthStartMode.name,
         'hide_balances': hideBalances ? '1' : '0',
         'two_col_acc_picker': twoColumnAccountPicker ? '1' : '0',
         'two_col_cat_picker': twoColumnCategoryPicker ? '1' : '0',
@@ -2005,8 +2341,12 @@ class AppController extends ChangeNotifier {
       await p?.setBool('indian_grouping', indianGrouping);
     }
     if (s.containsKey('month_start_day')) {
-      monthStartDay = (int.tryParse(s['month_start_day']!) ?? monthStartDay).clamp(1, 28);
+      monthStartDay = (int.tryParse(s['month_start_day']!) ?? monthStartDay).clamp(1, 31);
       await p?.setInt('month_start_day', monthStartDay);
+    }
+    if (s.containsKey('month_start_mode')) {
+      monthStartMode = MonthStartModeMeta.fromName(s['month_start_mode']);
+      await p?.setString('month_start_mode', monthStartMode.name);
     }
     if (s.containsKey('hide_balances')) {
       hideBalances = s['hide_balances'] == '1';

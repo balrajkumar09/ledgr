@@ -138,18 +138,19 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     if (widget.ctrl.transResetTick != _lastResetTick) {
       _lastResetTick = widget.ctrl.transResetTick;
       final today = DateTime.now();
+      final fm = widget.ctrl.currentFinancialMonth;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         setState(() {
           _mode = _TxViewMode.daily;
           _selectedIds.clear();
           _selectedCalDay = today;
-          _highlightedMonthlyIdx = today.month - 1;
+          _highlightedMonthlyIdx = fm.month - 1;
         });
         widget.ctrl.transSubTabIdx = 0;
         widget.onSubTabChanged?.call(0);
         if (_pageCtrl.hasClients) {
-          final target = _pageForMonth(DateTime(today.year, today.month));
+          final target = _pageForMonth(fm);
           _pageCtrl.animateToPage(
             target,
             duration: const Duration(milliseconds: 300),
@@ -288,7 +289,18 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                                     style: numericStyle(color: p.textSecondary, size: 10.5, weight: FontWeight.w700),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                  ),
+                                  )
+                                else if (ctrl.monthStartMode != MonthStartMode.fixedDay || ctrl.monthStartDay > 1)
+                                  Builder(builder: (_) {
+                                    final (ws, we) = ctrl.activeWindow;
+                                    final endInc = we.subtract(const Duration(days: 1));
+                                    return Text(
+                                      '${DateFormat('d MMM').format(ws)} – ${DateFormat('d MMM').format(endInc)}',
+                                      style: TextStyle(color: p.textTertiary, fontSize: 9.8, fontWeight: FontWeight.w600),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    );
+                                  }),
                               ],
                             ),
                           ),
@@ -622,7 +634,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                 },
                 itemBuilder: (context, page) {
                   final pageMonth = _monthForPage(page);
-                  final (ws, we) = monthCycleWindow(pageMonth.year, pageMonth.month, ctrl.monthStartDay);
+                  final (ws, we) = ctrl.cycleWindow(pageMonth.year, pageMonth.month);
                   final pageRaw = ctrl.transactionsInRange(ws, we);
                   final pageTxns = hasFilter ? ctrl.applyFilter(filter, source: pageRaw) : pageRaw;
                   final pageNotes = ctrl.quickNotes

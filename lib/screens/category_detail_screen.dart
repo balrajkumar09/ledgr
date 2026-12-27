@@ -468,7 +468,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         final cat = ctrl.categoryMap[widget.categoryId];
         final catColor = cat?.color ?? (isIncome ? p.income : p.expense);
         final activeMonth = _monthForPage(_currentPage);
-        final (ws, we) = monthCycleWindow(activeMonth.year, activeMonth.month, ctrl.monthStartDay);
+        final (ws, we) = ctrl.cycleWindow(activeMonth.year, activeMonth.month);
         final allMonthCatTxns = ctrl
             .transactionsInRange(ws, we)
             .where((t) => t.type == widget.type && (t.categoryId ?? 'other') == widget.categoryId)
@@ -935,7 +935,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                     },
                     itemBuilder: (_, page) {
                       final pageMonth = _monthForPage(page);
-                      final (pStart, pEnd) = monthCycleWindow(pageMonth.year, pageMonth.month, ctrl.monthStartDay);
+                      final (pStart, pEnd) = ctrl.cycleWindow(pageMonth.year, pageMonth.month);
                       final pageTxns = ctrl
                           .transactionsInRange(pStart, pEnd)
                           .where((t) =>

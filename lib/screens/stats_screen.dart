@@ -1,7 +1,6 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import '../models/models.dart';
-import '../services/formatters.dart';
 import '../state/app_controller.dart';
 import '../theme/ledgr_theme.dart';
 import '../widgets/category_icon.dart';
@@ -126,8 +125,8 @@ class _StatsScreenState extends State<StatsScreen> {
           '${DateFormat('dd MMM').format(start)} – ${DateFormat('dd MMM yyyy').format(endLabel)}'
         );
       case _StatsPeriod.monthly:
-        final (s, e) = monthCycleWindow(anchor.year, anchor.month, ctrl.monthStartDay);
-        final (ps, pe) = monthCycleWindow(anchor.year, anchor.month - 1, ctrl.monthStartDay);
+        final (s, e) = ctrl.cycleWindow(anchor.year, anchor.month);
+        final (ps, pe) = ctrl.cycleWindow(anchor.year, anchor.month - 1);
         return (
           ctrl.transactionsInRange(s, e),
           ctrl.transactionsInRange(ps, pe),

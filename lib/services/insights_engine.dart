@@ -757,12 +757,13 @@ class InsightsEngine {
     required List<Txn> transactions,
     required DateTime anchorMonth,
     required int monthStartDay,
+    MonthStartMode monthStartMode = MonthStartMode.fixedDay,
     int months = 6,
   }) {
     final pts = <SavingsRatePoint>[];
     for (var i = months - 1; i >= 0; i--) {
       final m = DateTime(anchorMonth.year, anchorMonth.month - i);
-      final (ws, we) = monthCycleWindow(m.year, m.month, monthStartDay);
+      final (ws, we) = monthCycleWindow(m.year, m.month, monthStartDay, mode: monthStartMode);
       double inc = 0;
       double exp = 0;
       for (final t in transactions) {
@@ -816,12 +817,13 @@ class InsightsEngine {
     required List<Txn> transactions,
     required DateTime anchorMonth,
     required int monthStartDay,
+    MonthStartMode monthStartMode = MonthStartMode.fixedDay,
     int months = 6,
   }) {
     final out = <TransferFeePoint>[];
     for (var i = months - 1; i >= 0; i--) {
       final m = DateTime(anchorMonth.year, anchorMonth.month - i);
-      final (ws, we) = monthCycleWindow(m.year, m.month, monthStartDay);
+      final (ws, we) = monthCycleWindow(m.year, m.month, monthStartDay, mode: monthStartMode);
       double fee = 0;
       int cnt = 0;
       for (final t in transactions) {
@@ -845,6 +847,7 @@ class InsightsEngine {
     required List<Txn> transactions,
     required DateTime anchorMonth,
     required int monthStartDay,
+    MonthStartMode monthStartMode = MonthStartMode.fixedDay,
     int months = 6,
   }) {
     final accMap = {for (final a in accounts) a.id: a};
@@ -865,7 +868,7 @@ class InsightsEngine {
     final labels = <String>[];
     for (var i = months - 1; i >= 0; i--) {
       final m = DateTime(anchorMonth.year, anchorMonth.month - i);
-      final (_, we) = monthCycleWindow(m.year, m.month, monthStartDay);
+      final (_, we) = monthCycleWindow(m.year, m.month, monthStartDay, mode: monthStartMode);
       cutoffs.add(we);
       labels.add(DateFormat('MMM').format(m));
     }
@@ -1405,9 +1408,10 @@ class InsightsEngine {
     required Map<String, Category> categoryMap,
     required DateTime anchorMonth,
     required int monthStartDay,
+    MonthStartMode monthStartMode = MonthStartMode.fixedDay,
     DateTime? nowOverride,
   }) {
-    final (currStart, currEnd) = monthCycleWindow(anchorMonth.year, anchorMonth.month, monthStartDay);
+    final (currStart, currEnd) = monthCycleWindow(anchorMonth.year, anchorMonth.month, monthStartDay, mode: monthStartMode);
     final now = _dayOnly(nowOverride ?? DateTime.now());
     final totalDays = math.max(1, _dayOnly(currEnd).difference(_dayOnly(currStart)).inDays);
     final elapsed = now.isBefore(currStart)
@@ -1419,7 +1423,7 @@ class InsightsEngine {
     final monthLabels = <String>[];
     for (var i = 5; i >= 0; i--) {
       final m = DateTime(anchorMonth.year, anchorMonth.month - i);
-      windows.add(monthCycleWindow(m.year, m.month, monthStartDay));
+      windows.add(monthCycleWindow(m.year, m.month, monthStartDay, mode: monthStartMode));
       monthLabels.add(DateFormat('MMM').format(m).substring(0, 1));
     }
 

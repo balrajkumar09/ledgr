@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import '../models/models.dart';
-import '../services/formatters.dart';
 import '../services/insights_engine.dart';
 import '../state/app_controller.dart';
 import '../theme/ledgr_theme.dart';
@@ -49,7 +48,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
     final c = widget.ctrl;
     final key =
         '${c.transactions.length}|${c.accounts.length}|${c.budgets.length}|${c.recurringRules.length}|'
-        '${c.customCurrencies.length}|${_month.year}-${_month.month}|${c.monthStartDay}|'
+        '${c.customCurrencies.length}|${_month.year}-${_month.month}|${c.monthStartDay}|${c.monthStartMode.name}|'
         '${c.defaultVerifyValidDays}|${_selectedAccountId ?? ''}|'
         '${_rangePreset.name}|${range.start.millisecondsSinceEpoch}|${range.endExclusive.millisecondsSinceEpoch}|'
         '${c.fixedCategoryIds.join(',')}|${c.autoMarkRecurringFixed}|${c.savingsTargetPct}|'
@@ -448,9 +447,9 @@ class _InsightsScreenState extends State<InsightsScreen> {
     );
     _ensureCacheFresh(range);
 
-    final (ws, we) = monthCycleWindow(_month.year, _month.month, ctrl.monthStartDay);
+    final (ws, we) = ctrl.cycleWindow(_month.year, _month.month);
     final prevMonth = DateTime(_month.year, _month.month - 1);
-    final (pws, pwe) = monthCycleWindow(prevMonth.year, prevMonth.month, ctrl.monthStartDay);
+    final (pws, pwe) = ctrl.cycleWindow(prevMonth.year, prevMonth.month);
 
     List<Txn> cycleTxns() => _memo(
           'curr_txns',
@@ -664,6 +663,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
         transactions: ctrl.transactions,
         anchorMonth: range.anchorMonth,
         monthStartDay: ctrl.monthStartDay,
+        monthStartMode: ctrl.monthStartMode,
         months: range.months.clamp(2, 12),
       ),
     );
@@ -681,6 +681,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
         transactions: ctrl.transactions,
         anchorMonth: range.anchorMonth,
         monthStartDay: ctrl.monthStartDay,
+        monthStartMode: ctrl.monthStartMode,
         months: range.months.clamp(2, 12),
       ),
     );
@@ -863,6 +864,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
         transactions: ctrl.transactions,
         anchorMonth: range.anchorMonth,
         monthStartDay: ctrl.monthStartDay,
+        monthStartMode: ctrl.monthStartMode,
         months: range.months.clamp(2, 12),
       ),
     );
@@ -979,6 +981,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
         categoryMap: ctrl.categoryMap,
         anchorMonth: _month,
         monthStartDay: ctrl.monthStartDay,
+        monthStartMode: ctrl.monthStartMode,
       ),
     );
     final currencySummary = _memo(
