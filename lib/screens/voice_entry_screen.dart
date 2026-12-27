@@ -34,6 +34,7 @@ Future<void> showVoiceEntrySheet(
     transcript: transcript,
     accounts: ctrl.accounts,
     categories: ctrl.categories,
+    history: ctrl.transactions,
   );
   await Navigator.push(
     context,
@@ -547,6 +548,7 @@ class _VoiceReviewScreenState extends State<VoiceReviewScreen> {
       transcript: text,
       accounts: widget.ctrl.accounts,
       categories: widget.ctrl.categories,
+      history: widget.ctrl.transactions,
     );
     setState(() {
       _transcript = text.trim();
@@ -866,7 +868,7 @@ class _VoiceReviewScreenState extends State<VoiceReviewScreen> {
                   label: (d.amount != null && d.amount! > 0) ? ctrl.fmt(d.amount!) : 'Amount?',
                   detected: f.amount && d.amount != null && d.amount! > 0,
                   accent: typeColor,
-                  icon: Icons.currency_rupee_rounded,
+                  icon: (d.amount != null && d.amount! > 0) ? null : Icons.currency_rupee_rounded,
                   onTap: () => _editDraft(index),
                   isBold: true,
                 ),

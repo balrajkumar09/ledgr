@@ -144,6 +144,7 @@ List<VoiceTxDraft> parseVoiceTransactions({
   required String transcript,
   required List<Account> accounts,
   required List<Category> categories,
+  List<Txn> history = const [],
   DateTime? nowOverride,
 }) {
   final raw = transcript.trim();
@@ -172,6 +173,7 @@ List<VoiceTxDraft> parseVoiceTransactions({
       today: today,
       accounts: accountPool,
       categories: categories,
+      history: history,
     );
     drafts.add(parsed.draft);
     if (i == segments.length - 1 &&
@@ -455,6 +457,7 @@ _SegmentParseResult _parseSingleSegment({
   required DateTime today,
   required List<Account> accounts,
   required List<Category> categories,
+  required List<Txn> history,
 }) {
   var work = _convertSpokenNumbers(_preNormalize(rawSegment));
 
@@ -597,9 +600,23 @@ _SegmentParseResult _parseSingleSegment({
         break;
       }
     }
+    if (!accountDetected) {
+      // Preposition-free fallback: e.g. "coffee 120 HDFC Bank", "chai 20 axis", "uber 300 gpay".
+      // Scans right-to-left (longest span first) using strict exact/core/synonym matching
+      // (no aggressive Levenshtein guessing) so normal item words never false-match accounts.
+      final direct = _matchDirectAccountInText(work, accounts);
+      if (direct != null) {
+        accountId = direct.account.id;
+        accountDetected = true;
+        usedSharedStylePrep = direct.atEnd;
+        work = '${work.substring(0, direct.start)} ${work.substring(direct.end)}'
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim();
+      }
+    }
   }
 
-  // Step G: Note cleanup & keyword-based Category mapping
+  // Step G: Note cleanup & historical + keyword-based Category/Subcategory mapping
   final note = _cleanNote(work, type: type);
   final noteDetected = note.isNotEmpty;
 
@@ -612,6 +629,7 @@ _SegmentParseResult _parseSingleSegment({
       fallbackText: rawSegment,
       type: type,
       categories: categories,
+      history: history,
     );
     if (catMatch != null) {
       categoryId = catMatch.categoryId;
@@ -674,6 +692,110 @@ String _stripAccountFillers(String s) {
 
 Account? _matchAccount(String phrase, List<Account> accounts) {
   return _matchAccountWithSpan(phrase, accounts)?.account;
+}
+
+/// Scans [text] without requiring prepositions like `using` / `via` to detect explicit
+/// account/bank names (e.g. `"coffee hdfc bank"` -> matches `"hdfc bank"`).
+/// Uses strict exact/core/synonym matching only (no Levenshtein typo guessing) to avoid
+/// false positives on regular expense notes.
+({Account account, int start, int end, bool atEnd})? _matchDirectAccountInText(
+  String text,
+  List<Account> accounts,
+) {
+  if (accounts.isEmpty || text.trim().isEmpty) return null;
+  final tokenMatches = RegExp(r'[a-z0-9]+', caseSensitive: false).allMatches(text).toList();
+  if (tokenMatches.isEmpty) return null;
+
+  const synonyms = {'cash', 'upi', 'gpay', 'google pay', 'phonepe', 'phone pe', 'paytm', 'bhim'};
+  final maxSpan = math.min(4, tokenMatches.length);
+
+  // Prefer longest span first, scanning from right to left (trailing bank mention wins).
+  for (var len = maxSpan; len >= 1; len--) {
+    for (var startIdx = tokenMatches.length - len; startIdx >= 0; startIdx--) {
+      final first = tokenMatches[startIdx];
+      final last = tokenMatches[startIdx + len - 1];
+      final slice = text.substring(first.start, last.end).toLowerCase();
+      final coreSlice = _stripAccountFillers(slice);
+      if (coreSlice.isEmpty || coreSlice.length < 2) continue;
+
+      Account? best;
+      var bestScore = -1;
+
+      for (final a in accounts) {
+        final nameLow = a.name.trim().toLowerCase();
+        final coreName = _stripAccountFillers(a.name);
+        if (nameLow.isEmpty) continue;
+
+        // 1. Exact full name or exact stripped core name match
+        if (slice == nameLow) {
+          const score = 1000;
+          if (score > bestScore) {
+            bestScore = score;
+            best = a;
+          }
+          continue;
+        }
+        if (coreName.isNotEmpty && coreSlice == coreName) {
+          // Prefer exact word match + slight bonus for exact token count match
+          final rawBonus = nameLow.split(RegExp(r'\s+')).length == len ? 50 : 0;
+          final score = 800 + rawBonus;
+          if (score > bestScore) {
+            bestScore = score;
+            best = a;
+          }
+          continue;
+        }
+        // 2. Multi-word account name matching its leading distinctive word(s)
+        //    e.g. spoken "hdfc" when account is "HDFC Savings" or "hdfc bank" when account is "HDFC"
+        if (len == 1 &&
+            coreName.isNotEmpty &&
+            coreSlice.length >= 3 &&
+            coreName.split(' ').first == coreSlice) {
+          // Only trigger if the user didn't also have another word of the same name right beside it
+          final score = 500 - (coreName.length - coreSlice.length).clamp(0, 40);
+          if (score > bestScore) {
+            bestScore = score;
+            best = a;
+          }
+        }
+      }
+
+      // 3. Explicit payment synonyms (cash, gpay, phonepe, paytm, bhim, upi)
+      if (best == null && (synonyms.contains(slice) || synonyms.contains(coreSlice))) {
+        final syn = synonyms.contains(coreSlice) ? coreSlice : slice;
+        if (syn == 'cash') {
+          best = accounts.where((a) => a.name.toLowerCase().contains('cash')).firstOrNull ??
+              accounts.where((a) => a.group == AccountGroup.cash).firstOrNull;
+        } else {
+          final alt = syn == 'google pay' ? 'gpay' : syn;
+          best = accounts
+                  .where((a) => a.name.toLowerCase().contains(syn) || a.name.toLowerCase().contains(alt))
+                  .firstOrNull ??
+              accounts.where((a) => a.name.toLowerCase().contains('upi')).firstOrNull ??
+              (syn == 'upi'
+                  ? accounts.where((a) => a.group == AccountGroup.wallet).firstOrNull
+                  : null);
+        }
+      }
+
+      if (best != null) {
+        // Also swallow any immediately trailing account filler words (e.g. "bank", "card", "account")
+        var endIdx = startIdx + len - 1;
+        while (endIdx + 1 < tokenMatches.length &&
+            _kAccountFillers.contains(tokenMatches[endIdx + 1].group(0)!.toLowerCase())) {
+          endIdx++;
+        }
+        final endChar = tokenMatches[endIdx].end;
+        return (
+          account: best,
+          start: first.start,
+          end: endChar,
+          atEnd: endIdx == tokenMatches.length - 1,
+        );
+      }
+    }
+  }
+  return null;
 }
 
 ({Account account, int consumedLength})? _matchAccountWithSpan(
@@ -999,12 +1121,26 @@ const List<({List<String> keywords, List<String> catNames})> _kCategoryRules = [
   required String fallbackText,
   required TxnType type,
   required List<Category> categories,
+  List<Txn> history = const [],
 }) {
   final pool = categories.where((c) => c.type == type).toList();
   if (pool.isEmpty) return null;
+  final validCatIds = {for (final c in pool) c.id};
 
-  final noteLower = note.toLowerCase();
-  final fbLower = fallbackText.toLowerCase();
+  final noteLower = note.trim().toLowerCase();
+  final fbLower = fallbackText.trim().toLowerCase();
+
+  // 0. Historical record lookup (highest priority): match the cleaned note against
+  //    past transactions of the same type to learn the user's real category + subcategory!
+  if (history.isNotEmpty && noteLower.length >= 2) {
+    final histMatch = _matchCategoryFromHistory(
+      noteLower: noteLower,
+      type: type,
+      validCatIds: validCatIds,
+      history: history,
+    );
+    if (histMatch != null) return histMatch;
+  }
 
   // 1. Direct match against user's own subcategory or category names (e.g. custom "Netflix" category!)
   for (final c in pool) {
@@ -1052,4 +1188,92 @@ const List<({List<String> keywords, List<String> catNames})> _kCategoryRules = [
     }
   }
   return null;
+}
+
+const Set<String> _kHistStopWords = {'the', 'and', 'for', 'with', 'from', 'paid', 'bill', 'payment'};
+
+Set<String> _meaningfulTokens(String s) {
+  return s
+      .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
+      .split(RegExp(r'\s+'))
+      .where((t) => t.length >= 3 && !_kHistStopWords.contains(t))
+      .toSet();
+}
+
+/// Scores historical transactions of the same [type] against [noteLower] to infer the
+/// user's most likely `(categoryId, subcategory)` pair.
+///
+/// Weights:
+/// - Exact normalized note match: `100`
+/// - Whole-word / phrase containment (min 3 chars): `60`
+/// - Meaningful token overlap (`>= 50%` of shorter token set): `35 * jaccard`
+/// Ties break toward the most recent transaction date.
+({String categoryId, String? subcategory})? _matchCategoryFromHistory({
+  required String noteLower,
+  required TxnType type,
+  required Set<String> validCatIds,
+  required List<Txn> history,
+}) {
+  final noteTokens = _meaningfulTokens(noteLower);
+  final noteWordRe = noteLower.length >= 3
+      ? RegExp(r'\b' + RegExp.escape(noteLower) + r'\b')
+      : null;
+
+  final scores = <String, double>{};
+  final latestMs = <String, int>{};
+  final meta = <String, ({String categoryId, String? subcategory})>{};
+
+  for (final tx in history) {
+    if (tx.type != type) continue;
+    final cid = tx.categoryId;
+    if (cid == null || !validCatIds.contains(cid)) continue;
+    final hNote = tx.note.trim().toLowerCase();
+    if (hNote.isEmpty) continue;
+
+    double w = 0;
+    if (hNote == noteLower) {
+      w = 100;
+    } else if (noteLower.length >= 3 &&
+        ((noteWordRe != null && noteWordRe.hasMatch(hNote)) ||
+            (hNote.length >= 3 && RegExp(r'\b' + RegExp.escape(hNote) + r'\b').hasMatch(noteLower)))) {
+      w = 60;
+    } else if (noteTokens.isNotEmpty) {
+      final hTokens = _meaningfulTokens(hNote);
+      if (hTokens.isNotEmpty) {
+        final shared = noteTokens.intersection(hTokens).length;
+        final minLen = math.min(noteTokens.length, hTokens.length);
+        if (shared > 0 && shared / minLen >= 0.5) {
+          final union = noteTokens.union(hTokens).length;
+          w = 35 * (shared / union);
+        }
+      }
+    }
+    if (w <= 0) continue;
+
+    final sub = (tx.subcategory != null && tx.subcategory!.trim().isNotEmpty)
+        ? tx.subcategory!.trim()
+        : null;
+    final key = '$cid||${sub ?? ''}';
+    scores[key] = (scores[key] ?? 0) + w;
+    final ms = tx.date.millisecondsSinceEpoch;
+    if ((latestMs[key] ?? -1) < ms) {
+      latestMs[key] = ms;
+    }
+    meta[key] = (categoryId: cid, subcategory: sub);
+  }
+
+  if (scores.isEmpty) return null;
+
+  String? bestKey;
+  double bestScore = 0;
+  int bestMs = -1;
+  for (final entry in scores.entries) {
+    final ms = latestMs[entry.key] ?? 0;
+    if (entry.value > bestScore || (entry.value == bestScore && ms > bestMs)) {
+      bestKey = entry.key;
+      bestScore = entry.value;
+      bestMs = ms;
+    }
+  }
+  return bestKey == null ? null : meta[bestKey];
 }

@@ -234,5 +234,116 @@ void main() {
       expect(res.first.accountId, 'axis_cc');
       expect(res.first.detectedFields.account, isTrue);
     });
+
+    test('v1.22.0 preposition-free bank detection: "coffee 120 HDFC Bank"', () {
+      final res = parseVoiceTransactions(
+        transcript: 'coffee 120 HDFC Bank',
+        accounts: accounts,
+        categories: categories,
+        nowOverride: now,
+      );
+      expect(res.length, 1);
+      final d = res.first;
+      expect(d.type, TxnType.expense);
+      expect(d.amount, 120);
+      expect(d.accountId, 'hdfc');
+      expect(d.detectedFields.account, isTrue);
+      expect(d.note, 'Coffee');
+      expect(d.categoryId, 'food');
+      expect(d.hasRequiredFields, isTrue);
+
+      // Core short name also matches without preposition
+      final shortRes = parseVoiceTransactions(
+        transcript: 'coffee 120 hdfc',
+        accounts: accounts,
+        categories: categories,
+        nowOverride: now,
+      );
+      expect(shortRes.first.accountId, 'hdfc');
+      expect(shortRes.first.note, 'Coffee');
+
+      // Shared trailing preposition-free bank propagates across multiple items
+      final multi = parseVoiceTransactions(
+        transcript: 'chai 20 and metro 40 HDFC Bank',
+        accounts: accounts,
+        categories: categories,
+        nowOverride: now,
+      );
+      expect(multi.length, 2);
+      expect(multi[0].accountId, 'hdfc');
+      expect(multi[1].accountId, 'hdfc');
+      expect(multi[0].note, 'Chai');
+      expect(multi[1].note, 'Metro');
+    });
+
+    test('v1.22.0 historical notes override keywords with exact category + subcategory', () {
+      final history = [
+        Txn(
+          id: 'h1',
+          type: TxnType.expense,
+          amount: 180,
+          accountId: 'hdfc',
+          categoryId: 'food',
+          subcategory: 'Cafe',
+          date: DateTime(2026, 12, 20),
+          note: 'Coffee',
+        ),
+        Txn(
+          id: 'h2',
+          type: TxnType.expense,
+          amount: 210,
+          accountId: 'hdfc',
+          categoryId: 'food',
+          subcategory: 'Cafe',
+          date: DateTime(2026, 12, 24),
+          note: 'Coffee',
+        ),
+        Txn(
+          id: 'h3',
+          type: TxnType.expense,
+          amount: 450,
+          accountId: 'axis_cc',
+          categoryId: 'ent',
+          subcategory: 'OTT',
+          date: DateTime(2026, 12, 15),
+          note: 'Claude Pro',
+        ),
+      ];
+
+      final res = parseVoiceTransactions(
+        transcript: 'coffee 120 HDFC Bank',
+        accounts: accounts,
+        categories: categories,
+        history: history,
+        nowOverride: now,
+      );
+      expect(res.length, 1);
+      expect(res.first.accountId, 'hdfc');
+      expect(res.first.categoryId, 'food');
+      expect(res.first.subcategory, 'Cafe');
+      expect(res.first.detectedFields.category, isTrue);
+
+      // Substring / token-overlap historical match on custom note
+      final res2 = parseVoiceTransactions(
+        transcript: 'cold coffee 150',
+        accounts: accounts,
+        categories: categories,
+        history: history,
+        nowOverride: now,
+      );
+      expect(res2.first.categoryId, 'food');
+      expect(res2.first.subcategory, 'Cafe');
+
+      final res3 = parseVoiceTransactions(
+        transcript: 'claude 1800 axis',
+        accounts: accounts,
+        categories: categories,
+        history: history,
+        nowOverride: now,
+      );
+      expect(res3.first.accountId, 'axis_cc');
+      expect(res3.first.categoryId, 'ent');
+      expect(res3.first.subcategory, 'OTT');
+    });
   });
 }
