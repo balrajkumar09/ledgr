@@ -1,13 +1,21 @@
 package app.ledgr.ledgr
 
+import android.Manifest
 import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.OpenableColumns
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import app.ledgr.ledgr.backup.BackupManager
 import app.ledgr.ledgr.backup.BackupRepository
 import app.ledgr.ledgr.backup.BackupRestoreManager
@@ -15,12 +23,19 @@ import app.ledgr.ledgr.backup.BackupScheduler
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.util.Locale
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterFragmentActivity() {
     private val widgetChannelName = "app.ledgr/widgets"
     private val cloudBackupChannelName = "app.ledgr/cloud_backup"
+    private val speechChannelName = "app.ledgr/speech"
     private var widgetChannel: MethodChannel? = null
+    private var speechChannel: MethodChannel? = null
+    private var speechRecognizer: SpeechRecognizer? = null
+    private var pendingMicPermResult: MethodChannel.Result? = null
+    private var speechRetriedFallbackLocale = false
+    private var lastSpeechLocale: String = "en-IN"
     private var pendingWidgetAction: String? = null
     private var screenOffFlag = false
     private var screenReceiver: BroadcastReceiver? = null
@@ -32,6 +47,7 @@ class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val REQ_PICK_BACKUP_FOLDER = 9101
         private const val REQ_PICK_RESTORE_FILE = 9102
+        private const val REQ_RECORD_AUDIO = 9103
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -282,6 +298,85 @@ class MainActivity : FlutterFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        speechChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, speechChannelName).also { ch ->
+            ch.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "isAvailable" -> {
+                        val avail = try {
+                            SpeechRecognizer.isRecognitionAvailable(this)
+                        } catch (_: Exception) {
+                            false
+                        }
+                        result.success(avail)
+                    }
+                    "hasPermission" -> {
+                        val granted = ContextCompat.checkSelfPermission(
+                            this,
+                            Manifest.permission.RECORD_AUDIO,
+                        ) == PackageManager.PERMISSION_GRANTED
+                        result.success(granted)
+                    }
+                    "requestPermission" -> {
+                        val granted = ContextCompat.checkSelfPermission(
+                            this,
+                            Manifest.permission.RECORD_AUDIO,
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (granted) {
+                            result.success("granted")
+                            return@setMethodCallHandler
+                        }
+                        if (pendingMicPermResult != null) {
+                            result.error("perm_busy", "Permission prompt is already open.", null)
+                            return@setMethodCallHandler
+                        }
+                        pendingMicPermResult = result
+                        ActivityCompat.requestPermissions(
+                            this,
+                            arrayOf(Manifest.permission.RECORD_AUDIO),
+                            REQ_RECORD_AUDIO,
+                        )
+                    }
+                    "startListening" -> {
+                        val locale = call.argument<String>("locale") ?: "en-IN"
+                        val granted = ContextCompat.checkSelfPermission(
+                            this,
+                            Manifest.permission.RECORD_AUDIO,
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (!granted) {
+                            result.error("no_permission", "Microphone permission is required.", null)
+                            return@setMethodCallHandler
+                        }
+                        lastSpeechLocale = locale
+                        speechRetriedFallbackLocale = false
+                        runOnUiThread {
+                            val ok = startNativeSpeech(locale)
+                            if (ok) {
+                                result.success(locale)
+                            } else {
+                                result.error("unavailable", "Speech recognition is unavailable on this device.", null)
+                            }
+                        }
+                    }
+                    "stopListening" -> {
+                        runOnUiThread {
+                            try {
+                                speechRecognizer?.stopListening()
+                            } catch (_: Exception) {
+                            }
+                            result.success(true)
+                        }
+                    }
+                    "cancelListening" -> {
+                        runOnUiThread {
+                            destroyNativeSpeech()
+                            result.success(true)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
     }
 
     @Deprecated("Deprecated in Java")
@@ -374,7 +469,140 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    private fun startNativeSpeech(localeTag: String): Boolean {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) return false
+        destroyNativeSpeech()
+        val recognizer = try {
+            SpeechRecognizer.createSpeechRecognizer(this)
+        } catch (_: Exception) {
+            return false
+        }
+        speechRecognizer = recognizer
+        recognizer.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {
+                speechChannel?.invokeMethod("onReady", mapOf("locale" to localeTag))
+            }
+
+            override fun onBeginningOfSpeech() {}
+
+            override fun onRmsChanged(rmsdB: Float) {
+                speechChannel?.invokeMethod("onRmsChanged", mapOf("rms" to rmsdB.toDouble()))
+            }
+
+            override fun onBufferReceived(buffer: ByteArray?) {}
+
+            override fun onEndOfSpeech() {
+                speechChannel?.invokeMethod("onEndOfSpeech", null)
+            }
+
+            override fun onError(error: Int) {
+                val deviceTag = Locale.getDefault().toLanguageTag()
+                if (!speechRetriedFallbackLocale &&
+                    (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
+                        error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE) &&
+                    !localeTag.equals(deviceTag, ignoreCase = true)
+                ) {
+                    speechRetriedFallbackLocale = true
+                    startNativeSpeech(deviceTag)
+                    return
+                }
+                speechChannel?.invokeMethod(
+                    "onError",
+                    mapOf("code" to error, "message" to speechErrorMessage(error)),
+                )
+            }
+
+            override fun onResults(results: Bundle?) {
+                val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                val text = matches?.firstOrNull().orEmpty()
+                speechChannel?.invokeMethod("onResult", mapOf("text" to text))
+            }
+
+            override fun onPartialResults(partialResults: Bundle?) {
+                val matches = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                val text = matches?.firstOrNull().orEmpty()
+                if (text.isNotEmpty()) {
+                    speechChannel?.invokeMethod("onPartialResult", mapOf("text" to text))
+                }
+            }
+
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeTag)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, localeTag)
+            putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, localeTag)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2200L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L)
+        }
+        return try {
+            recognizer.startListening(intent)
+            true
+        } catch (_: Exception) {
+            destroyNativeSpeech()
+            false
+        }
+    }
+
+    private fun destroyNativeSpeech() {
+        speechRecognizer?.let { r ->
+            try {
+                r.cancel()
+            } catch (_: Exception) {
+            }
+            try {
+                r.destroy()
+            } catch (_: Exception) {
+            }
+        }
+        speechRecognizer = null
+    }
+
+    private fun speechErrorMessage(code: Int): String = when (code) {
+        SpeechRecognizer.ERROR_AUDIO -> "Audio recording error. Check microphone access."
+        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission was denied."
+        SpeechRecognizer.ERROR_NETWORK,
+        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Voice engine unavailable offline. Download en-IN offline speech pack in Android settings, or edit text manually."
+        SpeechRecognizer.ERROR_NO_MATCH -> "Didn't catch that. Tap mic to try again or type below."
+        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Speech recognizer is busy. Please try again."
+        SpeechRecognizer.ERROR_SERVER -> "Speech service error. Please try again."
+        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech detected. Tap mic to try again."
+        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
+        SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "Selected voice language pack isn't installed."
+        else -> "Voice input stopped (code $code)."
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        if (requestCode == REQ_RECORD_AUDIO) {
+            val cb = pendingMicPermResult
+            pendingMicPermResult = null
+            if (cb != null) {
+                val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+                if (granted) {
+                    cb.success("granted")
+                } else {
+                    val canAskAgain = ActivityCompat.shouldShowRequestPermissionRationale(
+                        this,
+                        Manifest.permission.RECORD_AUDIO,
+                    )
+                    cb.success(if (canAskAgain) "denied" else "permanently_denied")
+                }
+            }
+            return
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    }
+
     override fun onDestroy() {
+        destroyNativeSpeech()
         screenReceiver?.let {
             try {
                 unregisterReceiver(it)

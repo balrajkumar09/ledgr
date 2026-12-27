@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/models.dart';
 import '../services/export_service.dart';
 import '../services/formatters.dart';
+import '../services/voice_transaction_parser.dart';
 import '../state/app_controller.dart';
 import '../theme/ledgr_theme.dart';
 import '../widgets/attachment_viewer.dart';
@@ -19,11 +20,12 @@ import '../widgets/tag_picker_sheet.dart';
 
 enum _EntryMode { income, expense, transfer, note }
 
-Future<void> showAddTxSheet(
+Future<VoiceTxDraft?> showAddTxSheet(
   BuildContext context, {
   required AppController ctrl,
   Txn? existing,
   Txn? prefillTemplate,
+  VoiceTxDraft? voiceDraft,
   TxnType initialType = TxnType.expense,
   String? preselectedAccountId,
   String? preselectedToAccountId,
@@ -31,7 +33,7 @@ Future<void> showAddTxSheet(
   double? initialAmount,
   bool startInNoteMode = false,
 }) {
-  return showModalBottomSheet<void>(
+  return showModalBottomSheet<VoiceTxDraft?>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -40,6 +42,7 @@ Future<void> showAddTxSheet(
       ctrl: ctrl,
       existing: existing,
       prefillTemplate: prefillTemplate,
+      voiceDraft: voiceDraft,
       initialType: initialType,
       preselectedAccountId: preselectedAccountId,
       preselectedToAccountId: preselectedToAccountId,
@@ -56,6 +59,7 @@ class AddTxSheet extends StatefulWidget {
     required this.ctrl,
     this.existing,
     this.prefillTemplate,
+    this.voiceDraft,
     this.initialType = TxnType.expense,
     this.preselectedAccountId,
     this.preselectedToAccountId,
@@ -67,6 +71,9 @@ class AddTxSheet extends StatefulWidget {
   final AppController ctrl;
   final Txn? existing;
   final Txn? prefillTemplate;
+  /// When provided, the sheet acts in `voiceReviewDraft` edit mode: saving validates
+  /// fields and pops the updated [VoiceTxDraft] back to the Review UI without writing to DB.
+  final VoiceTxDraft? voiceDraft;
   final TxnType initialType;
   final String? preselectedAccountId;
   final String? preselectedToAccountId;
@@ -120,14 +127,22 @@ class _AddTxSheetState extends State<AddTxSheet> {
   @override
   void initState() {
     super.initState();
+    final vd = widget.voiceDraft;
     final seed = widget.existing ?? widget.prefillTemplate;
     final useRemembered = seed == null &&
+        vd == null &&
         widget.preselectedAccountId == null &&
         widget.preselectedToAccountId == null &&
         !widget.startInNoteMode &&
         widget.initialType == TxnType.expense;
 
-    if (widget.startInNoteMode && seed == null) {
+    if (vd != null) {
+      _mode = switch (vd.type) {
+        TxnType.income => _EntryMode.income,
+        TxnType.expense => _EntryMode.expense,
+        TxnType.transfer => _EntryMode.transfer,
+      };
+    } else if (widget.startInNoteMode && seed == null) {
       _mode = _EntryMode.note;
     } else {
       final t = seed?.type ?? (useRemembered ? widget.ctrl.lastTxType : widget.initialType);
@@ -139,7 +154,14 @@ class _AddTxSheetState extends State<AddTxSheet> {
     }
 
     _txCurrency = seed?.currency ?? widget.ctrl.primaryCurrency;
-    if (seed != null) {
+    if (vd != null) {
+      if (vd.amount != null && vd.amount != 0) {
+        final a = vd.amount!;
+        _expr = a == a.roundToDouble() ? a.toStringAsFixed(0) : a.toStringAsFixed(2);
+      } else {
+        _expr = '';
+      }
+    } else if (seed != null) {
       final raw = seed.originalAmount ?? seed.amount;
       final whole = raw == raw.roundToDouble();
       _expr = whole ? raw.toStringAsFixed(0) : raw.toStringAsFixed(2);
@@ -149,12 +171,12 @@ class _AddTxSheetState extends State<AddTxSheet> {
     } else {
       _expr = '';
     }
-    _date = seed?.date ?? widget.initialDate ?? DateTime.now();
+    _date = vd?.date ?? seed?.date ?? widget.initialDate ?? DateTime.now();
     final accPool = widget.ctrl.activeAccounts.isNotEmpty ? widget.ctrl.activeAccounts : widget.ctrl.accounts;
 
     // Auto-select default bill-payment account when paying a credit card!
     String? cardDefaultPay;
-    if (seed == null && widget.preselectedToAccountId != null && widget.preselectedAccountId == null) {
+    if (vd == null && seed == null && widget.preselectedToAccountId != null && widget.preselectedAccountId == null) {
       final dstCard = widget.ctrl.accountMap[widget.preselectedToAccountId!];
       if (dstCard?.defaultPayAccountId != null &&
           widget.ctrl.accountMap.containsKey(dstCard!.defaultPayAccountId!)) {
@@ -168,36 +190,43 @@ class _AddTxSheetState extends State<AddTxSheet> {
         ? widget.ctrl.lastTxAccountId
         : null;
 
-    _accountId = seed?.accountId ??
-        widget.preselectedAccountId ??
-        cardDefaultPay ??
-        rememberedAcc ??
-        (accPool.isNotEmpty ? accPool.first.id : null);
-    if (seed == null && _accountId != null) {
-      final accCurr = widget.ctrl.accountMap[_accountId!]?.currency;
-      if (accCurr != null && widget.ctrl.availableCurrencies.any((c) => c.code == accCurr)) {
-        _txCurrency = accCurr;
+    if (vd != null) {
+      _accountId = vd.accountId;
+      _toAccountId = vd.toAccountId;
+      _categoryId = vd.categoryId;
+      _subcategory = vd.subcategory;
+    } else {
+      _accountId = seed?.accountId ??
+          widget.preselectedAccountId ??
+          cardDefaultPay ??
+          rememberedAcc ??
+          (accPool.isNotEmpty ? accPool.first.id : null);
+      if (seed == null && _accountId != null) {
+        final accCurr = widget.ctrl.accountMap[_accountId!]?.currency;
+        if (accCurr != null && widget.ctrl.availableCurrencies.any((c) => c.code == accCurr)) {
+          _txCurrency = accCurr;
+        }
       }
-    }
-    _toAccountId = seed?.toAccountId ??
-        widget.preselectedToAccountId ??
-        (accPool.length > 1
-            ? accPool.firstWhere((a) => a.id != _accountId, orElse: () => accPool.first).id
-            : null);
+      _toAccountId = seed?.toAccountId ??
+          widget.preselectedToAccountId ??
+          (accPool.length > 1
+              ? accPool.firstWhere((a) => a.id != _accountId, orElse: () => accPool.first).id
+              : null);
 
-    _categoryId = seed?.categoryId;
-    _subcategory = seed?.subcategory;
-    if (_categoryId == null && useRemembered && _mode != _EntryMode.transfer && _mode != _EntryMode.note) {
-      final cats = widget.ctrl.categoriesFor(_type);
-      if (widget.ctrl.lastTxCategoryId != null && cats.any((c) => c.id == widget.ctrl.lastTxCategoryId)) {
-        _categoryId = widget.ctrl.lastTxCategoryId;
-        _subcategory = widget.ctrl.lastTxSubcategory;
+      _categoryId = seed?.categoryId;
+      _subcategory = seed?.subcategory;
+      if (_categoryId == null && useRemembered && _mode != _EntryMode.transfer && _mode != _EntryMode.note) {
+        final cats = widget.ctrl.categoriesFor(_type);
+        if (widget.ctrl.lastTxCategoryId != null && cats.any((c) => c.id == widget.ctrl.lastTxCategoryId)) {
+          _categoryId = widget.ctrl.lastTxCategoryId;
+          _subcategory = widget.ctrl.lastTxSubcategory;
+        }
       }
     }
     _receiptPath = widget.existing?.receiptPath;
     _isStarred = seed?.isStarred ?? false;
     _tags = List<String>.from(parseTags(seed?.tag ?? ''));
-    _noteCtrl = TextEditingController(text: seed?.note ?? '');
+    _noteCtrl = TextEditingController(text: vd?.note ?? seed?.note ?? '');
     _descCtrl = TextEditingController(text: seed?.description ?? '');
     _noteTitleCtrl = TextEditingController();
     _noteBodyCtrl = TextEditingController();
@@ -206,7 +235,7 @@ class _AddTxSheetState extends State<AddTxSheet> {
     );
     _showFeeField = seed != null && seed.fee != 0;
 
-    if (_mode != _EntryMode.transfer && _mode != _EntryMode.note && _categoryId == null) {
+    if (vd == null && _mode != _EntryMode.transfer && _mode != _EntryMode.note && _categoryId == null) {
       final cats = widget.ctrl.categoriesFor(_type);
       if (cats.isNotEmpty) _categoryId = cats.first.id;
     }
@@ -568,6 +597,39 @@ class _AddTxSheetState extends State<AddTxSheet> {
     final primaryAmount = val * rate;
     final fee = double.tryParse(_feeCtrl.text.trim()) ?? 0;
 
+    // In voice review draft edit mode, return the resolved draft straight back to the Review UI
+    // without writing to the database or discarding sibling draft cards.
+    if (widget.voiceDraft != null) {
+      final vd = widget.voiceDraft!;
+      final cleanNote = _noteCtrl.text.trim();
+      final updated = vd.copyWith(
+        amount: primaryAmount,
+        type: _type,
+        accountId: _accountId,
+        toAccountId: _mode == _EntryMode.transfer ? _toAccountId : null,
+        clearToAccountId: _mode != _EntryMode.transfer,
+        categoryId: _mode == _EntryMode.transfer ? null : _categoryId,
+        clearCategoryId: _mode == _EntryMode.transfer,
+        subcategory: _mode == _EntryMode.transfer ? null : _subcategory,
+        clearSubcategory: _mode == _EntryMode.transfer,
+        note: cleanNote,
+        date: _date,
+        detectedFields: VoiceDetectedFields(
+          amount: true,
+          type: true,
+          account: _accountId != null,
+          toAccount: _mode == _EntryMode.transfer && _toAccountId != null,
+          category: _mode != _EntryMode.transfer && _categoryId != null,
+          note: cleanNote.isNotEmpty,
+          date: true,
+        ),
+      );
+      HapticFeedback.mediumImpact();
+      if (!mounted) return;
+      Navigator.of(context).pop(updated);
+      return;
+    }
+
     final tx = Txn(
       id: widget.existing?.id ?? generateId('tx'),
       type: _type,
@@ -894,9 +956,11 @@ class _AddTxSheetState extends State<AddTxSheet> {
                     Text(
                       isNoteMode
                           ? 'ADD NOTE FOR DATE'
-                          : (widget.existing != null
-                              ? 'EDIT'
-                              : (widget.prefillTemplate != null ? 'COPY' : 'NEW')),
+                          : (widget.voiceDraft != null
+                              ? 'VOICE DRAFT'
+                              : (widget.existing != null
+                                  ? 'EDIT'
+                                  : (widget.prefillTemplate != null ? 'COPY' : 'NEW'))),
                       style: microLabel(p.textTertiary, size: 9.5),
                     ),
                     const Spacer(),
@@ -1039,10 +1103,10 @@ class _AddTxSheetState extends State<AddTxSheet> {
                     children: [
                       // Mode Toggle Pill: Income | Expense | Transfer | Note
                       SlidingSegmentedPill<_EntryMode>(
-                        values: widget.existing != null
+                        values: (widget.existing != null || widget.voiceDraft != null)
                             ? const [_EntryMode.income, _EntryMode.expense, _EntryMode.transfer]
                             : const [_EntryMode.income, _EntryMode.expense, _EntryMode.transfer, _EntryMode.note],
-                        labels: widget.existing != null
+                        labels: (widget.existing != null || widget.voiceDraft != null)
                             ? const ['Income', 'Expense', 'Transfer']
                             : const ['Income', 'Expense', 'Transfer', 'Note'],
                         selected: _mode,
