@@ -95,6 +95,7 @@ class _AddTxSheetState extends State<AddTxSheet> {
   String? _subcategory;
   String? _receiptPath;
   bool _showKeypad = true;
+  bool _replaceOnNextDigit = false;
   bool _showFeeField = false;
   bool _saveAsBookmark = false;
   bool _isStarred = false;
@@ -239,6 +240,13 @@ class _AddTxSheetState extends State<AddTxSheet> {
       final cats = widget.ctrl.categoriesFor(_type);
       if (cats.isNotEmpty) _categoryId = cats.first.id;
     }
+
+    // Start pre-populated amounts in "selected / overwrite" mode (like a text editor):
+    // typing a digit replaces the value instead of appending, while operators keep it.
+    if ((widget.existing != null || widget.voiceDraft != null || widget.prefillTemplate != null) &&
+        _expr.isNotEmpty) {
+      _replaceOnNextDigit = true;
+    }
   }
 
   void _removeNoteOverlay() {
@@ -367,6 +375,19 @@ class _AddTxSheetState extends State<AddTxSheet> {
   void _onKey(String k) {
     setState(() {
       const ops = ['+', '-', '×', '÷'];
+      if (_replaceOnNextDigit) {
+        _replaceOnNextDigit = false;
+        if (!ops.contains(k)) {
+          if (k == '.') {
+            _expr = '0.';
+          } else if (k == '00') {
+            _expr = '0';
+          } else {
+            _expr = k;
+          }
+          return;
+        }
+      }
       if (ops.contains(k)) {
         if (_expr.isEmpty) {
           if (k == '-') _expr = '-';
@@ -394,19 +415,28 @@ class _AddTxSheetState extends State<AddTxSheet> {
 
   void _onToggleNegative() {
     setState(() {
+      _replaceOnNextDigit = false;
       _expr = _expr.startsWith('-') ? _expr.substring(1) : '-$_expr';
     });
   }
 
   void _onBackspace() {
     if (_expr.isEmpty) return;
-    setState(() => _expr = _expr.substring(0, _expr.length - 1));
+    setState(() {
+      if (_replaceOnNextDigit) {
+        _replaceOnNextDigit = false;
+        _expr = '';
+      } else {
+        _expr = _expr.substring(0, _expr.length - 1);
+      }
+    });
   }
 
   void _evaluate() {
     final val = evaluateExpression(_expr);
     if (val == null || !val.isFinite) return;
     setState(() {
+      _replaceOnNextDigit = false;
       _expr = (val - val.roundToDouble()).abs() < 0.005
           ? val.round().toString()
           : val.toStringAsFixed(2);
@@ -1067,13 +1097,25 @@ class _AddTxSheetState extends State<AddTxSheet> {
                             Flexible(
                               child: FittedBox(
                                 fit: BoxFit.scaleDown,
-                                child: Text(
-                                  _expr.isEmpty ? '0' : _expr,
-                                  style: numericStyle(
-                                    color: _expr.isEmpty ? p.textTertiary : (eval < 0 ? p.warning : p.textPrimary),
-                                    size: 36,
-                                    weight: FontWeight.w800,
-                                    letterSpacing: -1.2,
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 140),
+                                  padding: _replaceOnNextDigit && _expr.isNotEmpty
+                                      ? const EdgeInsets.symmetric(horizontal: 6, vertical: 1)
+                                      : EdgeInsets.zero,
+                                  decoration: _replaceOnNextDigit && _expr.isNotEmpty
+                                      ? BoxDecoration(
+                                          color: _modeColor.withValues(alpha: p.isDark ? 0.24 : 0.16),
+                                          borderRadius: BorderRadius.circular(10),
+                                        )
+                                      : null,
+                                  child: Text(
+                                    _expr.isEmpty ? '0' : _expr,
+                                    style: numericStyle(
+                                      color: _expr.isEmpty ? p.textTertiary : (eval < 0 ? p.warning : p.textPrimary),
+                                      size: 36,
+                                      weight: FontWeight.w800,
+                                      letterSpacing: -1.2,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -1643,7 +1685,10 @@ class _AddTxSheetState extends State<AddTxSheet> {
                   onKey: _onKey,
                   onToggleNegative: _onToggleNegative,
                   onBackspace: _onBackspace,
-                  onClear: () => setState(() => _expr = ''),
+                  onClear: () => setState(() {
+                    _replaceOnNextDigit = false;
+                    _expr = '';
+                  }),
                   onEvaluate: _evaluate,
                   // DONE moves cursor to the next input field (Note) instead of saving & exiting!
                   onDone: () {

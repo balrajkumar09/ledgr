@@ -10,6 +10,7 @@ import 'accounts_screen.dart';
 import 'add_tx_sheet.dart';
 import 'insights_screen.dart';
 import 'more_screen.dart';
+import 'search_screen.dart';
 import 'stats_screen.dart';
 import 'transactions_screen.dart';
 import 'voice_entry_screen.dart';
@@ -142,43 +143,85 @@ class _HomeShellState extends State<HomeShell> {
             },
           ),
 
-          // Floating Speak-to-Add Mic Button (right-thumb reachable above +, shifts up when Undo bar is visible)
+          // Floating bottom-right quick actions on Trans. tab:
+          // Mic is centered vertically over the 72px + button (dock right 16 + (-2) + 36 = 50px -> 50 - 24 = 26).
+          // Search sits cleanly beside Mic in the same one-handed thumb zone.
           if (_tab == 0)
-            ListenableBuilder(
-              listenable: widget.ctrl,
-              builder: (context, _) {
-                final hasUndo = widget.ctrl.pendingUndo != null;
-                return AnimatedPositioned(
-                  duration: const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
-                  right: 18,
-                  bottom: bottomInset + (hasUndo ? 156 : 94),
-                  child: BouncyTap(
-                    scaleFactor: 0.9,
-                    onTap: () {
-                      HapticFeedback.mediumImpact();
-                      showVoiceEntrySheet(context, ctrl: widget.ctrl);
-                    },
-                    child: Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: p.surfaceElevated,
-                        border: Border.all(color: p.accent.withValues(alpha: 0.65), width: 1.6),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: p.isDark ? 0.5 : 0.14),
-                            blurRadius: 16,
-                            offset: const Offset(0, 6),
+            Positioned.fill(
+              child: ListenableBuilder(
+                listenable: widget.ctrl,
+                builder: (context, _) {
+                  final hasUndo = widget.ctrl.pendingUndo != null;
+                  final bottomY = bottomInset + (hasUndo ? 156 : 94);
+                  return Stack(
+                    children: [
+                    AnimatedPositioned(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      right: 84,
+                      bottom: bottomY,
+                      child: BouncyTap(
+                        scaleFactor: 0.9,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => SearchScreen(ctrl: widget.ctrl)),
+                          );
+                        },
+                        child: Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: p.surfaceElevated,
+                            border: Border.all(color: p.borderStrong, width: 1.4),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: p.isDark ? 0.5 : 0.14),
+                                blurRadius: 16,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
                           ),
-                        ],
+                          child: Icon(Icons.search_rounded, color: p.textPrimary, size: 22),
+                        ),
                       ),
-                      child: Icon(Icons.mic_rounded, color: p.accent, size: 22),
                     ),
-                  ),
+                    AnimatedPositioned(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      right: 26,
+                      bottom: bottomY,
+                      child: BouncyTap(
+                        scaleFactor: 0.9,
+                        onTap: () {
+                          HapticFeedback.mediumImpact();
+                          showVoiceEntrySheet(context, ctrl: widget.ctrl);
+                        },
+                        child: Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: p.surfaceElevated,
+                            border: Border.all(color: p.accent.withValues(alpha: 0.65), width: 1.6),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: p.isDark ? 0.5 : 0.14),
+                                blurRadius: 16,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
+                          ),
+                          child: Icon(Icons.mic_rounded, color: p.accent, size: 22),
+                        ),
+                      ),
+                    ),
+                  ],
                 );
-              },
+                },
+              ),
             ),
 
           // Floating CRED/Slice/OLED Pill Dock with larger right-aligned overflowing + button
