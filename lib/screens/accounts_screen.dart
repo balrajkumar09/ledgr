@@ -5,6 +5,7 @@ import '../services/formatters.dart';
 import '../state/app_controller.dart';
 import '../theme/ledgr_theme.dart';
 import '../widgets/brand_logos.dart';
+import '../widgets/ledgr_glass.dart';
 import '../widgets/motion.dart';
 import 'account_detail_screen.dart';
 import 'more_screen.dart';
@@ -102,8 +103,8 @@ class _AccountsScreenState extends State<AccountsScreen> {
             slivers: [
               // Header
               SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: LedgrGlassHeaderBar(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
                   child: Row(
                     children: [
                       Expanded(
@@ -177,7 +178,12 @@ class _AccountsScreenState extends State<AccountsScreen> {
                           ),
                         ),
                         const SizedBox(width: 6),
-                        BouncyTap(
+                        LedgrGlassIconBtn(
+                          size: 36,
+                          radius: 12,
+                          icon: ctrl.hideBalances ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                          iconColor: p.textSecondary,
+                          tooltip: ctrl.hideBalances ? 'Show balances' : 'Hide balances',
                           onTap: () async {
                             final res = await ctrl.toggleHideBalancesWithAuth();
                             if (!res.toggled && res.error != null && context.mounted) {
@@ -186,20 +192,6 @@ class _AccountsScreenState extends State<AccountsScreen> {
                               );
                             }
                           },
-                          child: Container(
-                            width: 36,
-                            height: 36,
-                            decoration: BoxDecoration(
-                              color: p.surface,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: p.border),
-                            ),
-                            child: Icon(
-                              ctrl.hideBalances ? Icons.visibility_off_rounded : Icons.visibility_rounded,
-                              color: p.textSecondary,
-                              size: 18,
-                            ),
-                          ),
                         ),
                         const SizedBox(width: 6),
                         BouncyTap(
@@ -223,20 +215,15 @@ class _AccountsScreenState extends State<AccountsScreen> {
                           ),
                         ),
                         const SizedBox(width: 6),
-                        BouncyTap(
+                        LedgrGlassIconBtn(
+                          size: 36,
+                          radius: 12,
+                          icon: Icons.settings_outlined,
+                          iconColor: p.textSecondary,
+                          tooltip: 'Settings',
                           onTap: () => Navigator.push(
                             context,
                             MaterialPageRoute(builder: (_) => MoreScreen(ctrl: ctrl)),
-                          ),
-                          child: Container(
-                            width: 36,
-                            height: 36,
-                            decoration: BoxDecoration(
-                              color: p.surface,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: p.border),
-                            ),
-                            child: Icon(Icons.settings_outlined, color: p.textSecondary, size: 18),
                           ),
                         ),
                       ],

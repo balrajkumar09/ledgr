@@ -14,6 +14,7 @@ import '../state/app_controller.dart';
 import '../theme/ledgr_theme.dart';
 import '../widgets/category_icon.dart';
 import '../widgets/confirm_delete.dart';
+import '../widgets/ledgr_glass.dart';
 import '../widgets/motion.dart';
 import 'bookmarks_screen.dart';
 import 'budgets_sheet.dart';
@@ -167,13 +168,126 @@ class _MoreScreenState extends State<MoreScreen> {
                   Row(
                     children: [
                       _themeChip('Obsidian', AppThemeChoice.obsidian),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 5),
                       _themeChip('OLED', AppThemeChoice.oled),
-                      const SizedBox(width: 6),
-                      _themeChip('Light', AppThemeChoice.alabaster),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 5),
+                      _themeChip('Alabaster', AppThemeChoice.alabaster),
+                      const SizedBox(width: 5),
+                      _themeChip('Porcelain', AppThemeChoice.porcelain),
+                      const SizedBox(width: 5),
                       _themeChip('System', AppThemeChoice.system),
                     ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'DEFAULT DARK',
+                              style: microLabel(Colors.white.withValues(alpha: 0.45), size: 8.2),
+                            ),
+                            const SizedBox(height: 5),
+                            Row(
+                              children: [
+                                _defaultSubChip(
+                                  'Obsidian',
+                                  ctrl.defaultDarkTheme == AppThemeChoice.obsidian,
+                                  () => ctrl.setDefaultDarkTheme(AppThemeChoice.obsidian),
+                                ),
+                                const SizedBox(width: 5),
+                                _defaultSubChip(
+                                  'OLED',
+                                  ctrl.defaultDarkTheme == AppThemeChoice.oled,
+                                  () => ctrl.setDefaultDarkTheme(AppThemeChoice.oled),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'DEFAULT LIGHT',
+                              style: microLabel(Colors.white.withValues(alpha: 0.45), size: 8.2),
+                            ),
+                            const SizedBox(height: 5),
+                            Row(
+                              children: [
+                                _defaultSubChip(
+                                  'Alabaster',
+                                  ctrl.defaultLightTheme == AppThemeChoice.alabaster,
+                                  () => ctrl.setDefaultLightTheme(AppThemeChoice.alabaster),
+                                ),
+                                const SizedBox(width: 5),
+                                _defaultSubChip(
+                                  'Porcelain',
+                                  ctrl.defaultLightTheme == AppThemeChoice.porcelain,
+                                  () => ctrl.setDefaultLightTheme(AppThemeChoice.porcelain),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.auto_awesome_rounded,
+                          color: ctrl.liquidGlassEnabled ? p.income : Colors.white.withValues(alpha: 0.6),
+                          size: 18,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Liquid Glass UI',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              Text(
+                                ctrl.liquidGlassEnabled
+                                    ? 'iOS 27 refraction, swipeable pill bar & glass controls'
+                                    : 'Off · Using classic flat bars & switches',
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.62),
+                                  fontSize: 10.6,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Switch.adaptive(
+                          value: ctrl.liquidGlassEnabled,
+                          activeTrackColor: p.income,
+                          onChanged: (v) {
+                            HapticFeedback.selectionClick();
+                            ctrl.setLiquidGlassEnabled(v);
+                          },
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -325,21 +439,21 @@ class _MoreScreenState extends State<MoreScreen> {
                     onTap: () => _pickVerifyDays(context),
                   ),
                   _div(p),
-                  SwitchListTile(
+                  LedgrGlassSwitchTile(
                     secondary: _iconBox(Icons.format_list_numbered_rounded, p.warning),
                     title: Text('Indian Number Format', style: TextStyle(color: p.textPrimary, fontSize: 14, fontWeight: FontWeight.w600)),
                     subtitle: Text(ctrl.indianGrouping ? '1,25,000' : '125,000', style: TextStyle(color: p.textTertiary, fontSize: 11.5)),
                     value: ctrl.indianGrouping,
-                    activeThumbColor: p.accent,
+                    activeColor: p.accent,
                     onChanged: ctrl.setIndianGrouping,
                   ),
                   _div(p),
-                  SwitchListTile(
+                  LedgrGlassSwitchTile(
                     secondary: _iconBox(Icons.visibility_off_rounded, p.textSecondary),
                     title: Text('Privacy Mode', style: TextStyle(color: p.textPrimary, fontSize: 14, fontWeight: FontWeight.w600)),
                     subtitle: Text('Mask amounts across app & widgets', style: TextStyle(color: p.textTertiary, fontSize: 11.5)),
                     value: ctrl.hideBalances,
-                    activeThumbColor: p.accent,
+                    activeColor: p.accent,
                     onChanged: (_) async {
                       final res = await ctrl.toggleHideBalancesWithAuth();
                       if (!res.toggled && res.error != null && context.mounted) {
@@ -363,12 +477,12 @@ class _MoreScreenState extends State<MoreScreen> {
               color: ctrl.biometricEnabled ? p.income : p.textSecondary,
               child: Column(
                 children: [
-                  SwitchListTile(
+                  LedgrGlassSwitchTile(
                     secondary: _iconBox(Icons.fingerprint_rounded, ctrl.biometricEnabled ? p.income : p.textSecondary),
                     title: Text('Biometric Lock', style: TextStyle(color: p.textPrimary, fontSize: 14, fontWeight: FontWeight.w600)),
                     subtitle: Text(_bioHint, style: TextStyle(color: p.textTertiary, fontSize: 11.5)),
                     value: ctrl.biometricEnabled,
-                    activeThumbColor: p.income,
+                    activeColor: p.income,
                     onChanged: (next) async {
                       if (next) {
                         final res = await BiometricService.instance.authenticate(
@@ -617,7 +731,7 @@ class _MoreScreenState extends State<MoreScreen> {
             const SizedBox(height: 20),
             Center(
               child: Text(
-                'LEDGR v1.24.0 · ALERTS & UX POLISH',
+                'LEDGR v1.25.0 · LIQUID GLASS',
                 style: microLabel(p.textTertiary, size: 9.5, spacing: 1.5),
               ),
             ),
@@ -711,19 +825,54 @@ class _MoreScreenState extends State<MoreScreen> {
       child: BouncyTap(
         onTap: () => widget.ctrl.setThemeChoice(choice),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 9),
+          padding: const EdgeInsets.symmetric(vertical: 8.5, horizontal: 2),
           decoration: BoxDecoration(
             color: active ? Colors.white : Colors.white.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(11),
             border: Border.all(color: active ? Colors.white : Colors.white.withValues(alpha: 0.14)),
           ),
           alignment: Alignment.center,
-          child: Text(
-            label,
-            style: TextStyle(
-              color: active ? const Color(0xFF101223) : Colors.white.withValues(alpha: 0.8),
-              fontSize: 11.2,
-              fontWeight: FontWeight.w700,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(
+                color: active ? const Color(0xFF101223) : Colors.white.withValues(alpha: 0.82),
+                fontSize: 10.6,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _defaultSubChip(String label, bool active, VoidCallback onTap) {
+    return Expanded(
+      child: BouncyTap(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+          decoration: BoxDecoration(
+            color: active ? Colors.white.withValues(alpha: 0.24) : Colors.white.withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(9),
+            border: Border.all(
+              color: active ? Colors.white.withValues(alpha: 0.72) : Colors.white.withValues(alpha: 0.12),
+            ),
+          ),
+          alignment: Alignment.center,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(
+                color: active ? Colors.white : Colors.white.withValues(alpha: 0.65),
+                fontSize: 10,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+              ),
             ),
           ),
         ),

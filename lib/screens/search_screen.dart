@@ -6,6 +6,7 @@ import '../state/app_controller.dart';
 import '../theme/ledgr_theme.dart';
 import '../widgets/copy_date_dialog.dart';
 import '../widgets/filter_sheet.dart';
+import '../widgets/ledgr_glass.dart';
 import '../widgets/motion.dart';
 import '../widgets/tx_row.dart';
 import 'add_tx_sheet.dart';
@@ -26,10 +27,19 @@ class SearchScreen extends StatefulWidget {
 
 class _SearchScreenState extends State<SearchScreen> {
   final _queryCtrl = TextEditingController();
+  final _queryFocus = FocusNode();
+  int _lastSearchFocusTick = 0;
   TxFilter _filter = const TxFilter();
 
   @override
+  void initState() {
+    super.initState();
+    _lastSearchFocusTick = widget.ctrl.searchFocusTick;
+  }
+
+  @override
   void dispose() {
+    _queryFocus.dispose();
     _queryCtrl.dispose();
     super.dispose();
   }
@@ -68,9 +78,16 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     final p = context.p;
+    final glassOn = LedgrGlassScope.of(context);
     return ListenableBuilder(
       listenable: widget.ctrl,
       builder: (context, _) {
+        if (widget.ctrl.searchFocusTick != _lastSearchFocusTick) {
+          _lastSearchFocusTick = widget.ctrl.searchFocusTick;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _queryFocus.requestFocus();
+          });
+        }
         final effective = _filter.copyWith(query: _queryCtrl.text.trim());
         final list = widget.ctrl.applyFilter(effective);
         final totals = widget.ctrl.totalsFor(list);
@@ -78,10 +95,18 @@ class _SearchScreenState extends State<SearchScreen> {
         return Scaffold(
           backgroundColor: p.bg,
           appBar: AppBar(
+            backgroundColor: glassOn ? Colors.transparent : p.bg,
+            flexibleSpace: glassOn
+                ? const LedgrGlassHeaderBar(
+                    showBottomHairline: true,
+                    child: SizedBox.expand(),
+                  )
+                : null,
             automaticallyImplyLeading: !widget.isEmbeddedTab,
             titleSpacing: widget.isEmbeddedTab ? 16 : 0,
             title: TextField(
               controller: _queryCtrl,
+              focusNode: _queryFocus,
               autofocus: !widget.isEmbeddedTab,
               textCapitalization: TextCapitalization.sentences,
               onChanged: (_) => setState(() {}),
@@ -133,12 +158,16 @@ class _SearchScreenState extends State<SearchScreen> {
                     ),
                 ],
               ),
-              IconButton(
-                tooltip: 'Settings',
-                icon: Icon(Icons.settings_outlined, color: p.textSecondary, size: 21),
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => MoreScreen(ctrl: widget.ctrl)),
+              Padding(
+                padding: const EdgeInsets.only(right: 10),
+                child: LedgrGlassIconBtn(
+                  icon: Icons.settings_outlined,
+                  tooltip: 'Settings',
+                  iconColor: p.textSecondary,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => MoreScreen(ctrl: widget.ctrl)),
+                  ),
                 ),
               ),
             ],

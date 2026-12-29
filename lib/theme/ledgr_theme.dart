@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../models/models.dart';
 
 /// Triple fintech theme palette:
 /// - Obsidian (CRED-inspired luxury matte dark)
@@ -114,6 +115,36 @@ class LedgrPalette extends ThemeExtension<LedgrPalette> {
     heroStart: Color(0xFF16182A),
     heroEnd: Color(0xFF282B4A),
   );
+
+  /// Ultra-crisp pure white light theme for high-clarity daylight reading.
+  static const porcelain = LedgrPalette(
+    isDark: false,
+    isOled: false,
+    bg: Color(0xFFFFFFFF),
+    surface: Color(0xFFF7F8FC),
+    surfaceElevated: Color(0xFFEEF0F7),
+    surfaceGlass: Color(0x0D0F172A),
+    border: Color(0xFFE6E9F2),
+    borderStrong: Color(0xFFCCD2E3),
+    textPrimary: Color(0xFF0C1020),
+    textSecondary: Color(0xFF525870),
+    textTertiary: Color(0xFF8890A8),
+    income: Color(0xFF009A6E),
+    expense: Color(0xFFDF3650),
+    transfer: Color(0xFF5B50F5),
+    accent: Color(0xFF5B50F5),
+    warning: Color(0xFFC98500),
+    dockBg: Color(0xF2FFFFFF),
+    heroStart: Color(0xFF111428),
+    heroEnd: Color(0xFF232746),
+  );
+
+  static LedgrPalette forChoice(AppThemeChoice c) => switch (c) {
+        AppThemeChoice.oled => oled,
+        AppThemeChoice.alabaster => alabaster,
+        AppThemeChoice.porcelain => porcelain,
+        AppThemeChoice.obsidian || AppThemeChoice.system => obsidian,
+      };
 
   @override
   LedgrPalette copyWith({

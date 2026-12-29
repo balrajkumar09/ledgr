@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import '../theme/ledgr_theme.dart';
+import 'ledgr_glass.dart';
 
 /// Tactile spring-scale wrapper with optional haptic tick (CRED/Slice feel).
 class BouncyTap extends StatefulWidget {
@@ -149,6 +151,8 @@ class StaggerReveal extends StatelessWidget {
 }
 
 /// Animated sliding pill segmented control (Slice/CRED signature interaction).
+/// Automatically upgrades to iOS 27 [GlassSegmentedControl] with lifted crystal
+/// pill & drag-to-scrub when Liquid Glass is enabled.
 class SlidingSegmentedPill<T> extends StatelessWidget {
   const SlidingSegmentedPill({
     super.key,
@@ -176,6 +180,44 @@ class SlidingSegmentedPill<T> extends StatelessWidget {
     final p = context.p;
     final selectedIdx = values.indexOf(selected).clamp(0, values.length - 1);
     final pillColor = activeColor ?? (p.isDark ? p.surfaceElevated : p.surface);
+
+    if (LedgrGlassScope.of(context)) {
+      return GlassSegmentedControl(
+        useOwnLayer: true,
+        height: height,
+        padding: EdgeInsets.all(padding - 1 > 1 ? padding - 1 : 2),
+        borderRadius: height / 2,
+        selectedIndex: selectedIdx,
+        indicatorColor: activeColor != null
+            ? activeColor!.withValues(alpha: p.isDark ? 0.85 : 0.90)
+            : (p.isDark ? const Color(0xCC2A2A3B) : const Color(0xF5FFFFFF)),
+        activeSelectedColor: activeColor != null ? Colors.white : p.textPrimary,
+        backgroundColor: p.isDark
+            ? Colors.white.withValues(alpha: p.isOled ? 0.08 : 0.07)
+            : Colors.black.withValues(alpha: 0.055),
+        selectedTextStyle: TextStyle(
+          color: activeColor != null ? Colors.white : p.textPrimary,
+          fontSize: fontSize,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.1,
+        ),
+        unselectedTextStyle: TextStyle(
+          color: p.textSecondary,
+          fontSize: fontSize,
+          fontWeight: FontWeight.w500,
+          letterSpacing: 0.1,
+        ),
+        segments: [
+          for (final label in labels) GlassSegment(label: label),
+        ],
+        onSegmentSelected: (idx) {
+          if (idx >= 0 && idx < values.length && values[idx] != selected) {
+            HapticFeedback.selectionClick();
+            onChanged(values[idx]);
+          }
+        },
+      );
+    }
 
     return Container(
       height: height,

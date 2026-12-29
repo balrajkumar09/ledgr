@@ -10,6 +10,7 @@ import '../widgets/confirm_delete.dart';
 import '../widgets/copy_date_dialog.dart';
 import '../widgets/expanded_bars_modal.dart';
 import '../widgets/filter_sheet.dart';
+import '../widgets/ledgr_glass.dart';
 import '../widgets/motion.dart';
 import '../widgets/tx_row.dart';
 import 'add_tx_sheet.dart';
@@ -242,27 +243,21 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   ),
                 )
               else
-              // Header Row: Month Switcher + Filter + Privacy + Search
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 10, 4),
+              // Header Row: Month Switcher + Filter + Privacy + Settings
+            LedgrGlassHeaderBar(
+              padding: const EdgeInsets.fromLTRB(16, 10, 10, 6),
               child: Row(
                 children: [
                   Expanded(
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.start,
                       children: [
-                        BouncyTap(
+                        LedgrGlassIconBtn(
+                          size: 32,
+                          radius: 10,
+                          icon: Icons.chevron_left_rounded,
+                          tooltip: 'Previous month',
                           onTap: () => _jumpMonthBy(-1),
-                          child: Container(
-                            width: 32,
-                            height: 32,
-                            decoration: BoxDecoration(
-                              color: p.surface,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: p.border),
-                            ),
-                            child: Icon(Icons.chevron_left_rounded, color: p.textPrimary, size: 19),
-                          ),
                         ),
                         const SizedBox(width: 8),
                         Flexible(
@@ -307,63 +302,58 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        BouncyTap(
+                        LedgrGlassIconBtn(
+                          size: 32,
+                          radius: 10,
+                          icon: Icons.chevron_right_rounded,
+                          tooltip: 'Next month',
                           onTap: () => _jumpMonthBy(1),
-                          child: Container(
-                            width: 32,
-                            height: 32,
-                            decoration: BoxDecoration(
-                              color: p.surface,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: p.border),
-                            ),
-                            child: Icon(Icons.chevron_right_rounded, color: p.textPrimary, size: 19),
-                          ),
                         ),
                       ],
                     ),
                   ),
                   const SizedBox(width: 6),
                   // Filter Button
-                  BouncyTap(
-                    onTap: () async {
-                      final next = await showTxFilterSheet(
-                        context,
-                        ctrl: ctrl,
-                        initial: filter,
-                        includeKeyword: true,
-                      );
-                      if (next != null) ctrl.setActiveListFilter(next);
-                    },
-                    child: Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: hasFilter ? p.accent.withValues(alpha: 0.18) : p.surface,
-                        borderRadius: BorderRadius.circular(11),
-                        border: Border.all(color: hasFilter ? p.accent : p.border),
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      LedgrGlassIconBtn(
+                        size: 34,
+                        radius: 11,
+                        icon: Icons.tune_rounded,
+                        active: hasFilter,
+                        iconColor: hasFilter ? null : p.textSecondary,
+                        tooltip: 'Filter transactions',
+                        onTap: () async {
+                          final next = await showTxFilterSheet(
+                            context,
+                            ctrl: ctrl,
+                            initial: filter,
+                            includeKeyword: true,
+                          );
+                          if (next != null) ctrl.setActiveListFilter(next);
+                        },
                       ),
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Icon(Icons.tune_rounded, color: hasFilter ? p.accent : p.textSecondary, size: 18),
-                          if (hasFilter)
-                            Positioned(
-                              right: 5,
-                              top: 5,
-                              child: Container(
-                                width: 7,
-                                height: 7,
-                                decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
+                      if (hasFilter)
+                        Positioned(
+                          right: 3,
+                          top: 3,
+                          child: Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle),
+                          ),
+                        ),
+                    ],
                   ),
                   const SizedBox(width: 5),
                   // Privacy Eye
-                  BouncyTap(
+                  LedgrGlassIconBtn(
+                    size: 34,
+                    radius: 11,
+                    icon: ctrl.hideBalances ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                    iconColor: p.textSecondary,
+                    tooltip: ctrl.hideBalances ? 'Show balances' : 'Hide balances',
                     onTap: () async {
                       final res = await ctrl.toggleHideBalancesWithAuth();
                       if (!res.toggled && res.error != null && context.mounted) {
@@ -372,37 +362,17 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                         );
                       }
                     },
-                    child: Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: p.surface,
-                        borderRadius: BorderRadius.circular(11),
-                        border: Border.all(color: p.border),
-                      ),
-                      child: Icon(
-                        ctrl.hideBalances ? Icons.visibility_off_rounded : Icons.visibility_rounded,
-                        color: p.textSecondary,
-                        size: 17,
-                      ),
-                    ),
                   ),
                   const SizedBox(width: 5),
                   // Settings Gear Icon
-                  BouncyTap(
+                  LedgrGlassIconBtn(
+                    size: 34,
+                    radius: 11,
+                    icon: Icons.settings_outlined,
+                    tooltip: 'Settings',
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(builder: (_) => MoreScreen(ctrl: ctrl)),
-                    ),
-                    child: Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: p.surface,
-                        borderRadius: BorderRadius.circular(11),
-                        border: Border.all(color: p.border),
-                      ),
-                      child: Icon(Icons.settings_outlined, color: p.textPrimary, size: 18),
                     ),
                   ),
                 ],

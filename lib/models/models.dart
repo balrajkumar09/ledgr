@@ -172,7 +172,20 @@ extension RecurringFrequencyMeta on RecurringFrequency {
   }
 }
 
-enum AppThemeChoice { obsidian, oled, alabaster, system }
+enum AppThemeChoice { obsidian, oled, alabaster, porcelain, system }
+
+extension AppThemeChoiceMeta on AppThemeChoice {
+  String get label => switch (this) {
+        AppThemeChoice.obsidian => 'Obsidian',
+        AppThemeChoice.oled => 'OLED',
+        AppThemeChoice.alabaster => 'Alabaster',
+        AppThemeChoice.porcelain => 'Porcelain',
+        AppThemeChoice.system => 'System',
+      };
+
+  bool get isDarkChoice => this == AppThemeChoice.obsidian || this == AppThemeChoice.oled;
+  bool get isLightChoice => this == AppThemeChoice.alabaster || this == AppThemeChoice.porcelain;
+}
 
 /// Setting controlling horizontal swipe behavior in Transactions & Stats.
 enum SwipeMode { monthSwitch, rowActions }

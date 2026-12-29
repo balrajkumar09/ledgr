@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'models/models.dart';
 import 'screens/home_shell.dart';
@@ -6,6 +7,7 @@ import 'services/biometric_service.dart';
 import 'state/app_controller.dart';
 import 'theme/ledgr_theme.dart';
 import 'widgets/biometric_lock_screen.dart';
+import 'widgets/ledgr_glass.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -13,6 +15,9 @@ void main() async {
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]);
+  try {
+    await LiquidGlassWidgets.initialize();
+  } catch (_) {}
   final controller = AppController();
   await controller.init();
   runApp(LedgrApp(ctrl: controller));
@@ -70,27 +75,41 @@ class _LedgrAppState extends State<LedgrApp> {
         final choice = widget.ctrl.themeChoice;
         final mode = switch (choice) {
           AppThemeChoice.obsidian || AppThemeChoice.oled => ThemeMode.dark,
-          AppThemeChoice.alabaster => ThemeMode.light,
+          AppThemeChoice.alabaster || AppThemeChoice.porcelain => ThemeMode.light,
           AppThemeChoice.system => ThemeMode.system,
         };
-        final darkPalette = choice == AppThemeChoice.oled ? LedgrPalette.oled : LedgrPalette.obsidian;
+        final darkChoice = choice.isDarkChoice ? choice : widget.ctrl.defaultDarkTheme;
+        final lightChoice = choice.isLightChoice ? choice : widget.ctrl.defaultLightTheme;
+        final darkPalette = LedgrPalette.forChoice(darkChoice);
+        final lightPalette = LedgrPalette.forChoice(lightChoice);
+        final glassEnabled = widget.ctrl.liquidGlassEnabled;
 
         return MaterialApp(
           title: 'Ledgr',
           debugShowCheckedModeBanner: false,
           themeMode: mode,
-          theme: buildLedgrTheme(LedgrPalette.alabaster),
+          theme: buildLedgrTheme(lightPalette),
           darkTheme: buildLedgrTheme(darkPalette),
           builder: (context, child) {
             final isDark = Theme.of(context).brightness == Brightness.dark;
-            final navBg = isDark ? darkPalette.bg : LedgrPalette.alabaster.bg;
+            final navBg = isDark ? darkPalette.bg : lightPalette.bg;
             SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
               statusBarColor: Colors.transparent,
               statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
               systemNavigationBarColor: navBg,
               systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
             ));
-            return child ?? const SizedBox.shrink();
+            final content = LedgrGlassScope(
+              enabled: glassEnabled,
+              child: child ?? const SizedBox.shrink(),
+            );
+            return LiquidGlassWidgets.wrap(
+              theme: glassEnabled
+                  ? const GlassThemeData.ios27()
+                  : const GlassThemeData.minimal(),
+              brightnessResolver: Theme.maybeBrightnessOf,
+              child: content,
+            );
           },
           home: widget.ctrl.isLocked
               ? BiometricLockScreen(onUnlocked: widget.ctrl.unlockApp)

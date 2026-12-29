@@ -7,6 +7,7 @@ import '../theme/ledgr_theme.dart';
 import '../widgets/category_icon.dart';
 import '../widgets/charts.dart';
 import '../widgets/copy_date_dialog.dart';
+import '../widgets/ledgr_glass.dart';
 import '../widgets/motion.dart';
 import '../widgets/tx_row.dart';
 import 'add_tx_sheet.dart';
@@ -169,7 +170,7 @@ class _StatsScreenState extends State<StatsScreen> {
         bottom: false,
         child: Column(
           children: [
-            Padding(
+            LedgrGlassHeaderBar(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
               child: Row(
                 children: [
@@ -182,36 +183,25 @@ class _StatsScreenState extends State<StatsScreen> {
                       ],
                     ),
                   ),
-                  BouncyTap(
+                  LedgrGlassIconBtn(
+                    icon: Icons.chevron_left_rounded,
+                    tooltip: 'Previous period',
                     onTap: () => _shiftPage(-1),
-                    child: Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(11), border: Border.all(color: p.border)),
-                      child: Icon(Icons.chevron_left_rounded, color: p.textPrimary, size: 20),
-                    ),
                   ),
                   const SizedBox(width: 6),
-                  BouncyTap(
+                  LedgrGlassIconBtn(
+                    icon: Icons.chevron_right_rounded,
+                    tooltip: 'Next period',
                     onTap: () => _shiftPage(1),
-                    child: Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(11), border: Border.all(color: p.border)),
-                      child: Icon(Icons.chevron_right_rounded, color: p.textPrimary, size: 20),
-                    ),
                   ),
                   const SizedBox(width: 6),
-                  BouncyTap(
+                  LedgrGlassIconBtn(
+                    icon: Icons.settings_outlined,
+                    iconColor: p.textSecondary,
+                    tooltip: 'Settings',
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(builder: (_) => MoreScreen(ctrl: ctrl)),
-                    ),
-                    child: Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(11), border: Border.all(color: p.border)),
-                      child: Icon(Icons.settings_outlined, color: p.textSecondary, size: 18),
                     ),
                   ),
                 ],

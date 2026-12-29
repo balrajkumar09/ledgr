@@ -25,6 +25,9 @@ class AppController extends ChangeNotifier {
 
   // Settings
   AppThemeChoice themeChoice = AppThemeChoice.obsidian;
+  AppThemeChoice defaultDarkTheme = AppThemeChoice.obsidian;
+  AppThemeChoice defaultLightTheme = AppThemeChoice.alabaster;
+  bool liquidGlassEnabled = true;
   SwipeMode swipeMode = SwipeMode.monthSwitch;
   String primaryCurrency = 'INR';
   bool indianGrouping = true;
@@ -46,9 +49,10 @@ class AppController extends ChangeNotifier {
   // Collapsed section keys in Assets tab
   Set<String> collapsedAccountGroups = {};
 
-  // Incrementing ticks used when tapping an active bottom tab to jump back to Today
+  // Incrementing ticks used when tapping an active bottom tab to jump back to Today / focus Search
   int transResetTick = 0;
   int statsResetTick = 0;
+  int searchFocusTick = 0;
 
   // Custom account types & section order
   List<CustomAccountGroup> customAccountGroups = [];
@@ -123,6 +127,17 @@ class AppController extends ChangeNotifier {
       (e) => e.name == themeStr,
       orElse: () => AppThemeChoice.obsidian,
     );
+    final defDarkStr = p.getString('default_dark_theme') ?? 'obsidian';
+    defaultDarkTheme = AppThemeChoice.values.firstWhere(
+      (e) => e.name == defDarkStr && e.isDarkChoice,
+      orElse: () => AppThemeChoice.obsidian,
+    );
+    final defLightStr = p.getString('default_light_theme') ?? 'alabaster';
+    defaultLightTheme = AppThemeChoice.values.firstWhere(
+      (e) => e.name == defLightStr && e.isLightChoice,
+      orElse: () => AppThemeChoice.alabaster,
+    );
+    liquidGlassEnabled = p.getBool('liquid_glass_enabled') ?? true;
     final swipeStr = p.getString('swipe_mode') ?? 'monthSwitch';
     swipeMode = SwipeMode.values.firstWhere(
       (e) => e.name == swipeStr,
@@ -491,6 +506,31 @@ class AppController extends ChangeNotifier {
   Future<void> setThemeChoice(AppThemeChoice c) async {
     themeChoice = c;
     await _prefs?.setString('theme', c.name);
+    notifyListeners();
+  }
+
+  Future<void> setDefaultDarkTheme(AppThemeChoice c) async {
+    if (!c.isDarkChoice) return;
+    defaultDarkTheme = c;
+    await _prefs?.setString('default_dark_theme', c.name);
+    notifyListeners();
+  }
+
+  Future<void> setDefaultLightTheme(AppThemeChoice c) async {
+    if (!c.isLightChoice) return;
+    defaultLightTheme = c;
+    await _prefs?.setString('default_light_theme', c.name);
+    notifyListeners();
+  }
+
+  Future<void> setLiquidGlassEnabled(bool val) async {
+    liquidGlassEnabled = val;
+    await _prefs?.setBool('liquid_glass_enabled', val);
+    notifyListeners();
+  }
+
+  void requestFocusSearch() {
+    searchFocusTick++;
     notifyListeners();
   }
 
@@ -2231,6 +2271,9 @@ class AppController extends ChangeNotifier {
   /// Serializes all Ledgr settings & metadata (excluding biometric toggle so cross-device restore never locks you out).
   Map<String, String> buildFullBackupSettings() => {
         'theme': themeChoice.name,
+        'default_dark_theme': defaultDarkTheme.name,
+        'default_light_theme': defaultLightTheme.name,
+        'liquid_glass_enabled': liquidGlassEnabled ? '1' : '0',
         'swipe_mode': swipeMode.name,
         'currency': primaryCurrency,
         'indian_grouping': indianGrouping ? '1' : '0',
@@ -2404,6 +2447,24 @@ class AppController extends ChangeNotifier {
         orElse: () => themeChoice,
       );
       await p?.setString('theme', themeChoice.name);
+    }
+    if (s.containsKey('default_dark_theme')) {
+      defaultDarkTheme = AppThemeChoice.values.firstWhere(
+        (e) => e.name == s['default_dark_theme'] && e.isDarkChoice,
+        orElse: () => defaultDarkTheme,
+      );
+      await p?.setString('default_dark_theme', defaultDarkTheme.name);
+    }
+    if (s.containsKey('default_light_theme')) {
+      defaultLightTheme = AppThemeChoice.values.firstWhere(
+        (e) => e.name == s['default_light_theme'] && e.isLightChoice,
+        orElse: () => defaultLightTheme,
+      );
+      await p?.setString('default_light_theme', defaultLightTheme.name);
+    }
+    if (s.containsKey('liquid_glass_enabled')) {
+      liquidGlassEnabled = s['liquid_glass_enabled'] == '1';
+      await p?.setBool('liquid_glass_enabled', liquidGlassEnabled);
     }
     if (s.containsKey('swipe_mode')) {
       swipeMode = SwipeMode.values.firstWhere(

@@ -7,6 +7,7 @@ import '../services/insights_engine.dart';
 import '../state/app_controller.dart';
 import '../theme/ledgr_theme.dart';
 import '../widgets/insights_charts.dart';
+import '../widgets/ledgr_glass.dart';
 import '../widgets/motion.dart';
 import 'more_screen.dart';
 
@@ -475,8 +476,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
         child: Column(
           children: [
             // Pinned / Static Header (never scrolls away!)
-            Container(
-              color: p.bg,
+            LedgrGlassHeaderBar(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -493,18 +493,13 @@ class _InsightsScreenState extends State<InsightsScreen> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      BouncyTap(
+                      LedgrGlassIconBtn(
+                        size: 30,
+                        radius: 10,
+                        icon: Icons.tune_rounded,
+                        iconColor: p.textSecondary,
+                        tooltip: 'Customise insights',
                         onTap: _openInsightsSettingsSheet,
-                        child: Container(
-                          width: 30,
-                          height: 30,
-                          decoration: BoxDecoration(
-                            color: p.surfaceElevated,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: p.border),
-                          ),
-                          child: Icon(Icons.tune_rounded, color: p.textSecondary, size: 17),
-                        ),
                       ),
                       const Spacer(),
                       _monthBtn(p, Icons.chevron_left_rounded, () => _shiftMonth(-1)),
@@ -517,20 +512,15 @@ class _InsightsScreenState extends State<InsightsScreen> {
                       ),
                       _monthBtn(p, Icons.chevron_right_rounded, () => _shiftMonth(1)),
                       const SizedBox(width: 6),
-                      BouncyTap(
+                      LedgrGlassIconBtn(
+                        size: 30,
+                        radius: 10,
+                        icon: Icons.settings_outlined,
+                        iconColor: p.textSecondary,
+                        tooltip: 'Settings',
                         onTap: () => Navigator.push(
                           context,
                           MaterialPageRoute(builder: (_) => MoreScreen(ctrl: ctrl)),
-                        ),
-                        child: Container(
-                          width: 30,
-                          height: 30,
-                          decoration: BoxDecoration(
-                            color: p.surfaceElevated,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: p.border),
-                          ),
-                          child: Icon(Icons.settings_outlined, color: p.textSecondary, size: 17),
                         ),
                       ),
                     ],

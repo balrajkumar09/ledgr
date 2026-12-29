@@ -1,8 +1,10 @@
 import 'package:flutter/services.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import '../services/widget_sync_service.dart';
 import '../state/app_controller.dart';
 import '../theme/ledgr_theme.dart';
+import '../widgets/ledgr_glass.dart';
 import '../widgets/motion.dart';
 import '../widgets/undo_bar.dart';
 import '../models/models.dart';
@@ -59,15 +61,35 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
+  void _handleTabTap(int idx) {
+    HapticFeedback.selectionClick();
+    if (_tab != idx) {
+      // Clear soft keyboard when leaving Search tab.
+      if (_tab == 3) FocusManager.instance.primaryFocus?.unfocus();
+      setState(() => _tab = idx);
+    } else if (idx == 0) {
+      setState(() => _transSubTab = 0);
+      widget.ctrl.requestResetTransToToday();
+    } else if (idx == 1) {
+      setState(() => _statsSubTab = 0);
+      widget.ctrl.requestResetStatsToToday();
+    } else if (idx == 3) {
+      // Second tap on Search tab brings up keyboard directly.
+      widget.ctrl.requestFocusSearch();
+    }
+  }
+
   bool get _canPopShell {
     if (_tab == 0 && _transSubTab != 0) return false;
     if (_tab == 1 && _statsSubTab != 0) return false;
+    if (_tab == 3) return false; // Back from Search returns to Trans.
     return true;
   }
 
   @override
   Widget build(BuildContext context) {
     final p = context.p;
+    final glassOn = LedgrGlassScope.of(context);
     final screens = [
       TransactionsScreen(
         ctrl: widget.ctrl,
@@ -99,6 +121,9 @@ class _HomeShellState extends State<HomeShell> {
         } else if (_tab == 1 && _statsSubTab != 0) {
           setState(() => _statsSubTab = 0);
           widget.ctrl.requestResetStatsToToday();
+        } else if (_tab == 3) {
+          FocusManager.instance.primaryFocus?.unfocus();
+          setState(() => _tab = 0);
         }
       },
       child: Scaffold(
@@ -142,8 +167,7 @@ class _HomeShellState extends State<HomeShell> {
             },
           ),
 
-          // Floating bottom-right Mic button on Trans. tab:
-          // Centered vertically over the 72px + button (dock right 16 + (-2) + 36 = 50px -> 50 - 24 = 26).
+          // Floating bottom-right Mic button on Trans. tab (centered vertically over + button)
           if (_tab == 0)
             Positioned.fill(
               child: ListenableBuilder(
@@ -156,32 +180,47 @@ class _HomeShellState extends State<HomeShell> {
                       AnimatedPositioned(
                         duration: const Duration(milliseconds: 220),
                         curve: Curves.easeOutCubic,
-                        right: 26,
+                        right: glassOn ? 22 : 26,
                         bottom: bottomY,
-                        child: BouncyTap(
-                          scaleFactor: 0.9,
-                          onTap: () {
-                            HapticFeedback.mediumImpact();
-                            showVoiceEntrySheet(context, ctrl: widget.ctrl);
-                          },
-                          child: Container(
-                            width: 48,
-                            height: 48,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: p.surfaceElevated,
-                              border: Border.all(color: p.accent.withValues(alpha: 0.65), width: 1.6),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: p.isDark ? 0.5 : 0.14),
-                                  blurRadius: 16,
-                                  offset: const Offset(0, 6),
+                        child: glassOn
+                            ? GlassIconButton(
+                                useOwnLayer: true,
+                                size: 48,
+                                iconSize: 22,
+                                shape: GlassIconButtonShape.circle,
+                                style: GlassButtonStyle.filled,
+                                iconColor: p.accent,
+                                icon: const Icon(Icons.mic_rounded),
+                                semanticLabel: 'Speak to add transaction',
+                                onPressed: () {
+                                  HapticFeedback.mediumImpact();
+                                  showVoiceEntrySheet(context, ctrl: widget.ctrl);
+                                },
+                              )
+                            : BouncyTap(
+                                scaleFactor: 0.9,
+                                onTap: () {
+                                  HapticFeedback.mediumImpact();
+                                  showVoiceEntrySheet(context, ctrl: widget.ctrl);
+                                },
+                                child: Container(
+                                  width: 48,
+                                  height: 48,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: p.surfaceElevated,
+                                    border: Border.all(color: p.accent.withValues(alpha: 0.65), width: 1.6),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.black.withValues(alpha: p.isDark ? 0.5 : 0.14),
+                                        blurRadius: 16,
+                                        offset: const Offset(0, 6),
+                                      ),
+                                    ],
+                                  ),
+                                  child: Icon(Icons.mic_rounded, color: p.accent, size: 22),
                                 ),
-                              ],
-                            ),
-                            child: Icon(Icons.mic_rounded, color: p.accent, size: 22),
-                          ),
-                        ),
+                              ),
                       ),
                     ],
                   );
@@ -189,78 +228,162 @@ class _HomeShellState extends State<HomeShell> {
               ),
             ),
 
-          // Floating CRED/Slice/OLED Pill Dock with larger right-aligned overflowing + button
-          Positioned(
-            left: 16,
-            right: 16,
-            bottom: bottomInset + 12,
-            child: SizedBox(
-              height: 62,
-              child: Stack(
-                clipBehavior: Clip.none,
-                alignment: Alignment.centerRight,
-                children: [
-                  Container(
-                    height: 62,
-                    padding: const EdgeInsets.only(left: 6, right: 70),
-                    decoration: BoxDecoration(
-                      color: p.dockBg,
-                      borderRadius: BorderRadius.circular(28),
-                      border: Border.all(color: p.borderStrong),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: p.isDark ? 0.55 : 0.12),
-                          blurRadius: 28,
-                          offset: const Offset(0, 12),
-                        ),
-                      ],
+          // Bottom Navigation Bar: iOS 27 Liquid Glass (swipeable sliding pill + edge refraction)
+          // or classic flat pill dock when Liquid Glass is disabled in Settings.
+          if (glassOn)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: SafeArea(
+                top: false,
+                child: GlassTabBar.bottom(
+                  selectedIndex: _tab,
+                  onTabSelected: _handleTabTap,
+                  horizontalPadding: 14,
+                  verticalPadding: 10,
+                  barHeight: 62,
+                  spacing: 8,
+                  enableBlend: true,
+                  blendAmount: 14,
+                  settings: ledgrGlassSurfaceSettings(p, blur: 18),
+                  selectedIconColor: p.accent,
+                  unselectedIconColor: p.textSecondary,
+                  selectedLabelColor: p.textPrimary,
+                  unselectedLabelColor: p.textTertiary,
+                  labelFontSize: 9.6,
+                  iconSize: 21,
+                  tabs: const [
+                    GlassTab(
+                      icon: Icon(Icons.receipt_long_outlined),
+                      activeIcon: Icon(Icons.receipt_long_rounded),
+                      label: 'Trans.',
                     ),
-                    child: Row(
-                      children: [
-                        _dockItem(p, 0, Icons.receipt_long_rounded, 'Trans.'),
-                        _dockItem(p, 1, Icons.donut_large_rounded, 'Stats'),
-                        _dockItem(p, 2, Icons.insights_rounded, 'Insights'),
-                        _dockItem(p, 3, Icons.search_rounded, 'Search'),
-                        _dockItem(p, 4, Icons.account_balance_wallet_rounded, 'Assets'),
-                      ],
+                    GlassTab(
+                      icon: Icon(Icons.donut_large_outlined),
+                      activeIcon: Icon(Icons.donut_large_rounded),
+                      label: 'Stats',
+                    ),
+                    GlassTab(
+                      icon: Icon(Icons.insights_outlined),
+                      activeIcon: Icon(Icons.insights_rounded),
+                      label: 'Insights',
+                    ),
+                    GlassTab(
+                      icon: Icon(Icons.search_outlined),
+                      activeIcon: Icon(Icons.search_rounded),
+                      label: 'Search',
+                    ),
+                    GlassTab(
+                      icon: Icon(Icons.account_balance_wallet_outlined),
+                      activeIcon: Icon(Icons.account_balance_wallet_rounded),
+                      label: 'Assets',
+                    ),
+                  ],
+                  extraButton: GlassTabBarExtraButton(
+                    size: 62,
+                    label: 'Add transaction',
+                    onTap: () {
+                      HapticFeedback.mediumImpact();
+                      showAddTxSheet(context, ctrl: widget.ctrl);
+                    },
+                    icon: Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [p.accent, Color.lerp(p.accent, p.income, 0.35)!],
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: p.accent.withValues(alpha: 0.42),
+                            blurRadius: 12,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: const Icon(Icons.add_rounded, color: Colors.white, size: 28),
                     ),
                   ),
-                  Positioned(
-                    right: -2,
-                    top: -6,
-                    child: BouncyTap(
-                      scaleFactor: 0.88,
-                      onTap: () {
-                        HapticFeedback.mediumImpact();
-                        showAddTxSheet(context, ctrl: widget.ctrl);
-                      },
-                      child: Container(
-                        width: 72,
-                        height: 72,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [p.accent, Color.lerp(p.accent, p.income, 0.35)!],
+                ),
+              ),
+            )
+          else
+            // Classic Floating CRED/Slice/OLED Pill Dock with larger right-aligned overflowing + button
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: bottomInset + 12,
+              child: SizedBox(
+                height: 62,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.centerRight,
+                  children: [
+                    Container(
+                      height: 62,
+                      padding: const EdgeInsets.only(left: 6, right: 70),
+                      decoration: BoxDecoration(
+                        color: p.dockBg,
+                        borderRadius: BorderRadius.circular(28),
+                        border: Border.all(color: p.borderStrong),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: p.isDark ? 0.55 : 0.12),
+                            blurRadius: 28,
+                            offset: const Offset(0, 12),
                           ),
-                          border: Border.all(color: p.bg, width: 3),
-                          boxShadow: [
-                            BoxShadow(
-                              color: p.accent.withValues(alpha: 0.48),
-                              blurRadius: 18,
-                              offset: const Offset(0, 6),
-                            ),
-                          ],
-                        ),
-                        child: const Icon(Icons.add_rounded, color: Colors.white, size: 34),
+                        ],
+                      ),
+                      child: Row(
+                        children: [
+                          _dockItem(p, 0, Icons.receipt_long_rounded, 'Trans.'),
+                          _dockItem(p, 1, Icons.donut_large_rounded, 'Stats'),
+                          _dockItem(p, 2, Icons.insights_rounded, 'Insights'),
+                          _dockItem(p, 3, Icons.search_rounded, 'Search'),
+                          _dockItem(p, 4, Icons.account_balance_wallet_rounded, 'Assets'),
+                        ],
                       ),
                     ),
-                  ),
-                ],
+                    Positioned(
+                      right: -2,
+                      top: -6,
+                      child: BouncyTap(
+                        scaleFactor: 0.88,
+                        onTap: () {
+                          HapticFeedback.mediumImpact();
+                          showAddTxSheet(context, ctrl: widget.ctrl);
+                        },
+                        child: Container(
+                          width: 72,
+                          height: 72,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [p.accent, Color.lerp(p.accent, p.income, 0.35)!],
+                            ),
+                            border: Border.all(color: p.bg, width: 3),
+                            boxShadow: [
+                              BoxShadow(
+                                color: p.accent.withValues(alpha: 0.48),
+                                blurRadius: 18,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
+                          ),
+                          child: const Icon(Icons.add_rounded, color: Colors.white, size: 34),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
           ],
         ),
       ),
@@ -272,18 +395,7 @@ class _HomeShellState extends State<HomeShell> {
     return Expanded(
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () {
-          HapticFeedback.selectionClick();
-          if (_tab != idx) {
-            setState(() => _tab = idx);
-          } else if (idx == 0) {
-            setState(() => _transSubTab = 0);
-            widget.ctrl.requestResetTransToToday();
-          } else if (idx == 1) {
-            setState(() => _statsSubTab = 0);
-            widget.ctrl.requestResetStatsToToday();
-          }
-        },
+        onTap: () => _handleTabTap(idx),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
