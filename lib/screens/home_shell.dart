@@ -1,6 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
+import '../models/draft_models.dart';
+import '../services/receipt_ocr_parser.dart';
+import '../services/share_ocr_service.dart';
 import '../services/widget_sync_service.dart';
 import '../state/app_controller.dart';
 import '../theme/ledgr_theme.dart';
@@ -28,18 +31,75 @@ class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
   int _transSubTab = 0;
   int _statsSubTab = 0;
+  bool _processingShare = false;
 
   @override
   void initState() {
     super.initState();
     _checkWidgetLaunchAction();
     WidgetSyncService.listenActions(_handleWidgetAction);
+    _checkPendingSharedImage();
+    ShareOcrService.listenSharedImages(_handleSharedImagePath);
   }
 
   Future<void> _checkWidgetLaunchAction() async {
     final action = await WidgetSyncService.consumeLaunchAction();
     if (action != null && mounted) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _handleWidgetAction(action));
+    }
+  }
+
+  Future<void> _checkPendingSharedImage() async {
+    final path = await ShareOcrService.consumePendingSharedImage();
+    if (path != null && mounted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _handleSharedImagePath(path));
+    }
+  }
+
+  Future<void> _handleSharedImagePath(String imagePath) async {
+    if (!mounted || _processingShare) return;
+    _processingShare = true;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.showSnackBar(
+      const SnackBar(
+        content: Text('Scanning screenshot offline...'),
+        duration: Duration(seconds: 2),
+      ),
+    );
+    try {
+      final blocks = await ShareOcrService.recognizeTextBlocks(imagePath);
+      if (!mounted) return;
+      final draft = parseReceiptOcr(
+        blocks: blocks,
+        accounts: widget.ctrl.accounts,
+        categories: widget.ctrl.categories,
+        history: widget.ctrl.transactions,
+        receiptPath: imagePath,
+      );
+      final snippet = blocks
+          .take(4)
+          .map((b) => b.text.trim())
+          .where((t) => t.isNotEmpty)
+          .join(' · ');
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => VoiceReviewScreen(
+            ctrl: widget.ctrl,
+            initialTranscript: snippet.isEmpty ? 'Shared payment screenshot' : snippet,
+            initialDrafts: [draft],
+            source: DraftSource.ocr,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not scan image: $e')),
+        );
+      }
+    } finally {
+      _processingShare = false;
     }
   }
 
@@ -52,6 +112,8 @@ class _HomeShellState extends State<HomeShell> {
         showAddTxSheet(context, ctrl: widget.ctrl, initialType: TxnType.income);
       case 'add_transfer':
         showAddTxSheet(context, ctrl: widget.ctrl, initialType: TxnType.transfer);
+      case 'voice_log':
+        showVoiceEntrySheet(context, ctrl: widget.ctrl);
       case 'open_stats':
         setState(() => _tab = 1);
       case 'open_insights':

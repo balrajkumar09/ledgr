@@ -30,13 +30,18 @@ class MainActivity : FlutterFragmentActivity() {
     private val widgetChannelName = "app.ledgr/widgets"
     private val cloudBackupChannelName = "app.ledgr/cloud_backup"
     private val speechChannelName = "app.ledgr/speech"
+    private val shareOcrChannelName = "app.ledgr/share_ocr"
+    private val remindersChannelName = "app.ledgr/reminders"
     private var widgetChannel: MethodChannel? = null
     private var speechChannel: MethodChannel? = null
+    private var shareOcrChannel: MethodChannel? = null
     private var speechRecognizer: SpeechRecognizer? = null
     private var pendingMicPermResult: MethodChannel.Result? = null
+    private var pendingNotifPermResult: MethodChannel.Result? = null
     private var speechRetriedFallbackLocale = false
     private var lastSpeechLocale: String = "en-IN"
     private var pendingWidgetAction: String? = null
+    private var pendingSharedImagePath: String? = null
     private var screenOffFlag = false
     private var screenReceiver: BroadcastReceiver? = null
 
@@ -48,11 +53,31 @@ class MainActivity : FlutterFragmentActivity() {
         private const val REQ_PICK_BACKUP_FOLDER = 9101
         private const val REQ_PICK_RESTORE_FILE = 9102
         private const val REQ_RECORD_AUDIO = 9103
+        private const val REQ_POST_NOTIFICATIONS = 9104
+    }
+
+    private fun extractSharedImageFromIntent(inIntent: Intent?): String? {
+        if (inIntent == null) return null
+        if (inIntent.action != Intent.ACTION_SEND) return null
+        val mime = inIntent.type ?: return null
+        if (!mime.startsWith("image/")) return null
+        val uri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            inIntent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            inIntent.getParcelableExtra(Intent.EXTRA_STREAM)
+        }
+        return uri?.let { ReceiptOcrHelper.copySharedImage(applicationContext, it) }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         pendingWidgetAction = intent?.getStringExtra("ledgr_action")
+        pendingSharedImagePath = extractSharedImageFromIntent(intent)
+        try {
+            ReminderScheduler.rescheduleIfEnabled(applicationContext)
+        } catch (_: Exception) {
+        }
 
         // Ensure WorkManager periodic schedule matches saved preferences without duplicating work.
         try {
@@ -107,6 +132,7 @@ class MainActivity : FlutterFragmentActivity() {
                         editor.putString("paceStatus", call.argument<String>("paceStatus") ?: "ok")
                         editor.putString("streakLevelsJson", call.argument<String>("streakLevelsJson") ?: "[]")
                         editor.putInt("streakDays", call.argument<Int>("streakDays") ?: 0)
+                        editor.putString("quickTemplatesJson", call.argument<String>("quickTemplatesJson") ?: "[]")
                         editor.apply()
                         LedgrWidgetUpdater.updateAll(this)
                         result.success(true)
@@ -123,6 +149,71 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                     else -> result.notImplemented()
                 }
+            }
+        }
+
+        shareOcrChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, shareOcrChannelName).also { ch ->
+            ch.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "consumePendingSharedImage" -> {
+                        val path = pendingSharedImagePath
+                        pendingSharedImagePath = null
+                        result.success(path)
+                    }
+                    "recognizeReceiptText" -> {
+                        val path = call.argument<String>("path") ?: ""
+                        ReceiptOcrHelper.recognizeText(
+                            context = applicationContext,
+                            imagePath = path,
+                            onSuccess = { blocks -> runOnUiThread { result.success(blocks) } },
+                            onError = { err -> runOnUiThread { result.error("ocr_failed", err, null) } },
+                        )
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, remindersChannelName).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "requestNotificationPermission" -> {
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                        result.success(true)
+                        return@setMethodCallHandler
+                    }
+                    val granted = ContextCompat.checkSelfPermission(
+                        this,
+                        Manifest.permission.POST_NOTIFICATIONS,
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (granted) {
+                        result.success(true)
+                        return@setMethodCallHandler
+                    }
+                    if (pendingNotifPermResult != null) {
+                        result.success(false)
+                        return@setMethodCallHandler
+                    }
+                    pendingNotifPermResult = result
+                    ActivityCompat.requestPermissions(
+                        this,
+                        arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                        REQ_POST_NOTIFICATIONS,
+                    )
+                }
+                "setDailyReminder" -> {
+                    val enabled = call.argument<Boolean>("enabled") ?: false
+                    val hour = call.argument<Int>("hour") ?: 21
+                    val minute = call.argument<Int>("minute") ?: 30
+                    ReminderScheduler.schedule(applicationContext, enabled, hour, minute)
+                    result.success(true)
+                }
+                "consumeDbDirtyFromWidget" -> {
+                    val prefs = getSharedPreferences(LedgrWidgetPrefs.NAME, Context.MODE_PRIVATE)
+                    val dirty = prefs.getBoolean("dbDirtyFromWidget", false)
+                    if (dirty) prefs.edit().putBoolean("dbDirtyFromWidget", false).apply()
+                    result.success(dirty)
+                }
+                else -> result.notImplemented()
             }
         }
 
@@ -598,6 +689,13 @@ class MainActivity : FlutterFragmentActivity() {
             }
             return
         }
+        if (requestCode == REQ_POST_NOTIFICATIONS) {
+            val cb = pendingNotifPermResult
+            pendingNotifPermResult = null
+            val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            cb?.success(granted)
+            return
+        }
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
@@ -617,6 +715,14 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        val sharedPath = extractSharedImageFromIntent(intent)
+        if (!sharedPath.isNullOrEmpty()) {
+            if (shareOcrChannel != null) {
+                shareOcrChannel?.invokeMethod("onSharedImage", sharedPath)
+            } else {
+                pendingSharedImagePath = sharedPath
+            }
+        }
         val action = intent.getStringExtra("ledgr_action")
         if (!action.isNullOrEmpty()) {
             if (widgetChannel != null) {

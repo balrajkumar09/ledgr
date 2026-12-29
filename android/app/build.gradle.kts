@@ -55,5 +55,6 @@ flutter {
 dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.5")
     implementation("androidx.documentfile:documentfile:1.1.0")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 }
 

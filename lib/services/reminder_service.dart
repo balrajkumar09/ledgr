@@ -1,0 +1,43 @@
+import 'dart:io';
+import 'package:flutter/services.dart';
+
+/// Bridges Android native daily reminder AlarmManager scheduling & notification permissions.
+class ReminderService {
+  ReminderService._();
+  static const _channel = MethodChannel('app.ledgr/reminders');
+
+  /// Requests Android 13+ POST_NOTIFICATIONS permission if needed.
+  /// Returns `true` when granted (or below Android 13).
+  static Future<bool> requestPermission() async {
+    if (!Platform.isAndroid) return true;
+    try {
+      return (await _channel.invokeMethod<bool>('requestNotificationPermission')) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> syncSchedule({
+    required bool enabled,
+    required int hour,
+    required int minute,
+  }) async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod('setDailyReminder', {
+        'enabled': enabled,
+        'hour': hour,
+        'minute': minute,
+      });
+    } catch (_) {}
+  }
+
+  static Future<bool> consumeDbDirtyFromWidget() async {
+    if (!Platform.isAndroid) return false;
+    try {
+      return (await _channel.invokeMethod<bool>('consumeDbDirtyFromWidget')) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+}

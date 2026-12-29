@@ -8,7 +8,7 @@ import '../widgets/brand_logos.dart';
 import '../widgets/ledgr_glass.dart';
 import '../widgets/motion.dart';
 import 'account_detail_screen.dart';
-import 'more_screen.dart';
+import '../widgets/ledgr_header_actions.dart';
 import 'account_form_sheet.dart';
 import 'add_tx_sheet.dart';
 
@@ -216,17 +216,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
                         ),
                       ),
                       const SizedBox(width: 6),
-                      LedgrGlassIconBtn(
-                        size: 36,
-                        radius: 12,
-                        icon: Icons.settings_outlined,
-                        iconColor: p.textSecondary,
-                        tooltip: 'Settings',
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => MoreScreen(ctrl: ctrl)),
-                        ),
-                      ),
+                      LedgrHeaderActions(ctrl: ctrl),
                     ],
                   ],
                 ),

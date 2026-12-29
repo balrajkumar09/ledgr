@@ -72,6 +72,7 @@ object LedgrWidgetUpdater {
             LedgrNetWorthSparkWidget::class.java,
             LedgrBudgetPaceWidget::class.java,
             LedgrStreakWidget::class.java,
+            LedgrQuickLogWidget::class.java,
         )
         for (cls in providers) {
             val ids = mgr.getAppWidgetIds(ComponentName(context, cls))
@@ -92,6 +93,8 @@ object LedgrWidgetUpdater {
         if (catIds.isNotEmpty()) mgr.notifyAppWidgetViewDataChanged(catIds, R.id.wcat_list)
         val budIds = mgr.getAppWidgetIds(ComponentName(context, LedgrBudgetsWidget::class.java))
         if (budIds.isNotEmpty()) mgr.notifyAppWidgetViewDataChanged(budIds, R.id.wbud_list)
+        val qlogIds = mgr.getAppWidgetIds(ComponentName(context, LedgrQuickLogWidget::class.java))
+        if (qlogIds.isNotEmpty()) mgr.notifyAppWidgetViewDataChanged(qlogIds, R.id.wqlog_list)
     }
 }
 

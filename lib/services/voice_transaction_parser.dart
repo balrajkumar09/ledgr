@@ -55,6 +55,8 @@ class VoiceTxDraft {
     required this.detectedFields,
     this.rawSegment = '',
     this.isSaved = false,
+    this.receiptPath,
+    this.statusWarning,
   });
 
   final String id;
@@ -69,6 +71,8 @@ class VoiceTxDraft {
   final VoiceDetectedFields detectedFields;
   final String rawSegment;
   final bool isSaved;
+  final String? receiptPath;
+  final String? statusWarning;
 
   bool get hasRequiredFields {
     if (amount == null || amount! == 0) return false;
@@ -111,6 +115,10 @@ class VoiceTxDraft {
     VoiceDetectedFields? detectedFields,
     String? rawSegment,
     bool? isSaved,
+    String? receiptPath,
+    bool clearReceiptPath = false,
+    String? statusWarning,
+    bool clearStatusWarning = false,
   }) {
     return VoiceTxDraft(
       id: id,
@@ -125,6 +133,8 @@ class VoiceTxDraft {
       detectedFields: detectedFields ?? this.detectedFields,
       rawSegment: rawSegment ?? this.rawSegment,
       isSaved: isSaved ?? this.isSaved,
+      receiptPath: clearReceiptPath ? null : (receiptPath ?? this.receiptPath),
+      statusWarning: clearStatusWarning ? null : (statusWarning ?? this.statusWarning),
     );
   }
 }
@@ -1277,3 +1287,29 @@ Set<String> _meaningfulTokens(String s) {
   }
   return bestKey == null ? null : meta[bestKey];
 }
+
+// ---------- SHARED PUBLIC HELPERS (REUSED BY RECEIPT OCR PARSER) ----------
+
+String stripAccountFillers(String s) => _stripAccountFillers(s);
+
+Account? findBestAccountForQuery(String query, List<Account> accounts) {
+  final rawQ = query.trim().toLowerCase();
+  final coreQ = _stripAccountFillers(rawQ);
+  return _findBestAccountForQuery(rawQ, coreQ.isEmpty ? rawQ : coreQ, accounts);
+}
+
+({String categoryId, String? subcategory})? matchCategoryForText({
+  required String note,
+  required String fallbackText,
+  required TxnType type,
+  required List<Category> categories,
+  List<Txn> history = const [],
+}) =>
+    _matchCategory(
+      note: note,
+      fallbackText: fallbackText,
+      type: type,
+      categories: categories,
+      history: history,
+    );
+

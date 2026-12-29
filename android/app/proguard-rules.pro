@@ -17,3 +17,9 @@
 -keep class * extends androidx.startup.Initializer {
     public <init>();
 }
+
+# Google ML Kit Text Recognition (offline receipt OCR)
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.vision.** { *; }
+-dontwarn com.google.mlkit.**
+-dontwarn com.google.android.gms.**

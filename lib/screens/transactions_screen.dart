@@ -11,13 +11,13 @@ import '../widgets/copy_date_dialog.dart';
 import '../widgets/expanded_bars_modal.dart';
 import '../widgets/filter_sheet.dart';
 import '../widgets/ledgr_glass.dart';
+import '../widgets/ledgr_header_actions.dart';
 import '../widgets/motion.dart';
 import '../widgets/purchase_emi_panel.dart';
 import '../widgets/tx_row.dart';
 import 'add_tx_sheet.dart';
 import 'budgets_sheet.dart';
 import 'account_detail_screen.dart';
-import 'more_screen.dart';
 
 enum _TxViewMode { daily, calendar, monthly, total, notes }
 
@@ -369,18 +369,8 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                       }
                     },
                   ),
-                  const SizedBox(width: 5),
-                  // Settings Gear Icon
-                  LedgrGlassIconBtn(
-                    size: 34,
-                    radius: 11,
-                    icon: Icons.settings_outlined,
-                    tooltip: 'Settings',
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => MoreScreen(ctrl: ctrl)),
-                    ),
-                  ),
+                  const SizedBox(width: 6),
+                  LedgrHeaderActions(ctrl: ctrl),
                 ],
               ),
             ),
@@ -1903,6 +1893,323 @@ class _OngoingPurchaseEmisBannerState extends State<_OngoingPurchaseEmisBanner> 
   }
 }
 
+class _InsufficientSipBalanceBanner extends StatefulWidget {
+  const _InsufficientSipBalanceBanner({required this.ctrl});
+  final AppController ctrl;
+
+  @override
+  State<_InsufficientSipBalanceBanner> createState() => _InsufficientSipBalanceBannerState();
+}
+
+class _InsufficientSipBalanceBannerState extends State<_InsufficientSipBalanceBanner> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.p;
+    final ctrl = widget.ctrl;
+    final alerts = ctrl.insufficientSipBalanceAlerts();
+    if (alerts.isEmpty) return const SizedBox.shrink();
+
+    final accent = p.expense;
+    final totalShortfall = alerts.fold<double>(0, (s, a) => s + a.shortfall);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              accent.withValues(alpha: p.isDark ? 0.18 : 0.11),
+              accent.withValues(alpha: p.isDark ? 0.06 : 0.03),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: accent.withValues(alpha: 0.45), width: 1.1),
+        ),
+        child: Column(
+          children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(18),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                setState(() => _expanded = !_expanded);
+              },
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(13, 11, 12, 11),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: Icon(Icons.savings_outlined, color: accent, size: 19),
+                    ),
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            alerts.length == 1
+                                ? 'Low Balance for SIP · ${alerts.first.sourceAccount.name}'
+                                : '${alerts.length} Accounts Short for SIPs',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: p.textPrimary, fontSize: 13, fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            alerts.length == 1
+                                ? 'Need ${ctrl.fmt(alerts.first.requiredAmount)} · Bal ${ctrl.fmt(alerts.first.currentBalance)} · Short ${ctrl.fmt(alerts.first.shortfall)}'
+                                : 'Total shortfall ${ctrl.fmt(totalShortfall)} for remaining SIPs this month',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: accent, fontSize: 11.2, fontWeight: FontWeight.w700),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      _expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                      color: p.textTertiary,
+                      size: 20,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (_expanded) ...[
+              Divider(height: 1, color: accent.withValues(alpha: 0.22)),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(13, 8, 13, 10),
+                child: Column(
+                  children: [
+                    for (final a in alerts)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 7),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => AccountDetailScreen(ctrl: ctrl, accountId: a.sourceAccount.id),
+                            ),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        a.sourceAccount.name,
+                                        style: TextStyle(color: p.textPrimary, fontSize: 12.2, fontWeight: FontWeight.w800),
+                                      ),
+                                    ),
+                                    Text(
+                                      'Short ${ctrl.fmt(a.shortfall)}',
+                                      style: TextStyle(color: accent, fontSize: 11.5, fontWeight: FontWeight.w800),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Required ${ctrl.fmt(a.requiredAmount)} · Available ${ctrl.fmt(a.currentBalance)}',
+                                  style: TextStyle(color: p.textSecondary, fontSize: 10.8),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  a.sips
+                                      .map((s) => '${s.title} → ${s.fundName} (${ctrl.fmt(s.amount)} on ${DateFormat('d MMM').format(s.dueDate)})')
+                                      .join(' · '),
+                                  style: TextStyle(color: p.textTertiary, fontSize: 10.3),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _UpcomingSipsBanner extends StatefulWidget {
+  const _UpcomingSipsBanner({required this.ctrl});
+  final AppController ctrl;
+
+  @override
+  State<_UpcomingSipsBanner> createState() => _UpcomingSipsBannerState();
+}
+
+class _UpcomingSipsBannerState extends State<_UpcomingSipsBanner> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.p;
+    final ctrl = widget.ctrl;
+    final sips = ctrl.upcomingSipsThisMonth();
+    if (sips.isEmpty) return const SizedBox.shrink();
+
+    final accent = p.income;
+    final totalAmt = sips.fold<double>(0, (s, x) => s + x.amount);
+    final nextDue = sips.first.dueDate;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              accent.withValues(alpha: p.isDark ? 0.16 : 0.10),
+              accent.withValues(alpha: p.isDark ? 0.05 : 0.03),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: accent.withValues(alpha: 0.38), width: 1.1),
+        ),
+        child: Column(
+          children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(18),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                if (sips.length == 1) {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => AccountDetailScreen(ctrl: ctrl, accountId: sips.first.fundAccount.id),
+                    ),
+                  );
+                } else {
+                  setState(() => _expanded = !_expanded);
+                }
+              },
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(13, 11, 12, 11),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: Icon(Icons.trending_up_rounded, color: accent, size: 19),
+                    ),
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            sips.length == 1
+                                ? 'Upcoming SIP · ${sips.first.fundAccount.name}'
+                                : '${sips.length} Upcoming SIPs This Month',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: p.textPrimary, fontSize: 13, fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            sips.length == 1
+                                ? '${ctrl.fmt(sips.first.amount)} from ${sips.first.sourceAccount.name} · ${DateFormat('d MMM').format(nextDue)}'
+                                : '${ctrl.fmt(totalAmt)} total · Next on ${DateFormat('d MMM').format(nextDue)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: p.textSecondary, fontSize: 11.2, fontWeight: FontWeight.w600),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (sips.length > 1)
+                      Icon(
+                        _expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                        color: p.textTertiary,
+                        size: 20,
+                      )
+                    else
+                      Icon(Icons.chevron_right_rounded, color: p.textTertiary, size: 20),
+                  ],
+                ),
+              ),
+            ),
+            if (_expanded && sips.length > 1) ...[
+              Divider(height: 1, color: accent.withValues(alpha: 0.22)),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(13, 8, 13, 10),
+                child: Column(
+                  children: [
+                    for (final s in sips)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => AccountDetailScreen(ctrl: ctrl, accountId: s.fundAccount.id),
+                          ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 5),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      s.plan.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(color: p.textPrimary, fontSize: 12, fontWeight: FontWeight.w700),
+                                    ),
+                                    Text(
+                                      '${s.sourceAccount.name} → ${s.fundAccount.name} · ${DateFormat('d MMM').format(s.dueDate)}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(color: p.textTertiary, fontSize: 10.6),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                ctrl.fmt(s.amount),
+                                style: TextStyle(color: accent, fontSize: 12.2, fontWeight: FontWeight.w800),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _DailyListView extends StatelessWidget {
   const _DailyListView({
     required this.ctrl,
@@ -1946,11 +2253,13 @@ class _DailyListView extends StatelessWidget {
       return ListView(
         padding: const EdgeInsets.fromLTRB(16, 2, 16, 128),
         children: [
-          _BudgetAlertsBanner(ctrl: ctrl),
-          _LowBalanceAlertsBanner(ctrl: ctrl),
-          _UrgentCardAlertsBanner(ctrl: ctrl),
-          _UrgentLoanAlertsBanner(ctrl: ctrl),
-          _OngoingPurchaseEmisBanner(ctrl: ctrl),
+          if (ctrl.showBannerBudgetAlerts) _BudgetAlertsBanner(ctrl: ctrl),
+          if (ctrl.showBannerLowBalance) _LowBalanceAlertsBanner(ctrl: ctrl),
+          if (ctrl.showBannerInsufficientSip) _InsufficientSipBalanceBanner(ctrl: ctrl),
+          if (ctrl.showBannerUrgentCards) _UrgentCardAlertsBanner(ctrl: ctrl),
+          if (ctrl.showBannerUpcomingLoan) _UrgentLoanAlertsBanner(ctrl: ctrl),
+          if (ctrl.showBannerOngoingEmis) _OngoingPurchaseEmisBanner(ctrl: ctrl),
+          if (ctrl.showBannerUpcomingSips) _UpcomingSipsBanner(ctrl: ctrl),
           const SizedBox(height: 48),
           Center(
             child: Padding(
@@ -1991,11 +2300,13 @@ class _DailyListView extends StatelessWidget {
           return RepaintBoundary(
             child: Column(
               children: [
-                _BudgetAlertsBanner(ctrl: ctrl),
-                _LowBalanceAlertsBanner(ctrl: ctrl),
-                _UrgentCardAlertsBanner(ctrl: ctrl),
-                _UrgentLoanAlertsBanner(ctrl: ctrl),
-                _OngoingPurchaseEmisBanner(ctrl: ctrl),
+                if (ctrl.showBannerBudgetAlerts) _BudgetAlertsBanner(ctrl: ctrl),
+                if (ctrl.showBannerLowBalance) _LowBalanceAlertsBanner(ctrl: ctrl),
+                if (ctrl.showBannerInsufficientSip) _InsufficientSipBalanceBanner(ctrl: ctrl),
+                if (ctrl.showBannerUrgentCards) _UrgentCardAlertsBanner(ctrl: ctrl),
+                if (ctrl.showBannerUpcomingLoan) _UrgentLoanAlertsBanner(ctrl: ctrl),
+                if (ctrl.showBannerOngoingEmis) _OngoingPurchaseEmisBanner(ctrl: ctrl),
+                if (ctrl.showBannerUpcomingSips) _UpcomingSipsBanner(ctrl: ctrl),
               ],
             ),
           );

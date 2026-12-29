@@ -2,6 +2,8 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.USE_FINGERPRINT" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:label="Ledgr"
@@ -23,6 +25,12 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <!-- Accept shared payment screenshots / receipts for offline OCR -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
             </intent-filter>
             <meta-data
                 android:name="android.app.shortcuts"
@@ -189,6 +197,55 @@
             android:name=".LedgrBudgetsWidgetService"
             android:exported="false"
             android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <!-- Ledgr Quick-Tap Log Widget (4x2, zero app open) -->
+        <receiver
+            android:name=".LedgrQuickLogWidget"
+            android:exported="true"
+            android:label="Ledgr Quick-Tap Log">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_quick_log_info" />
+        </receiver>
+        <service
+            android:name=".LedgrQuickLogWidgetService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+        <receiver
+            android:name=".QuickLogReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="app.ledgr.ledgr.ACTION_QUICK_LOG" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Daily Reminder Notification & Boot Rescheduler -->
+        <receiver
+            android:name=".DailyReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="app.ledgr.ledgr.ACTION_DAILY_REMINDER" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".ReminderDismissReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="app.ledgr.ledgr.ACTION_REMINDER_DISMISS" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".ReminderBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <meta-data
             android:name="flutterEmbedding"

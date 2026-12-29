@@ -1,14 +1,17 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' show PathMetric;
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import '../models/draft_models.dart';
 import '../models/models.dart';
 import '../services/formatters.dart';
 import '../services/speech_service.dart';
 import '../services/voice_transaction_parser.dart';
 import '../state/app_controller.dart';
 import '../theme/ledgr_theme.dart';
+import '../widgets/attachment_viewer.dart';
 import '../widgets/brand_logos.dart';
 import '../widgets/category_icon.dart';
 import '../widgets/motion.dart';
@@ -509,22 +512,27 @@ class _VoiceListeningSheetState extends State<_VoiceListeningSheet>
   }
 }
 
-/// Review screen shown after offline voice parsing.
+/// Review screen shown after offline voice parsing OR shared receipt OCR.
 /// Never auto-saves blindly: every parsed draft renders solid pills for detected fields
 /// and dashed/dotted amber pills for undetected/missing fields. Tapping Edit (or any pill)
 /// opens the exact same [showAddTxSheet] prefilled in `voiceReviewDraft` mode and returns
-/// the updated card right back here.
+/// the updated card right back here. Any unsaved draft is automatically cached into
+/// `ctrl.pendingDrafts` (visible from the header bell icon) when exiting.
 class VoiceReviewScreen extends StatefulWidget {
   const VoiceReviewScreen({
     super.key,
     required this.ctrl,
     required this.initialTranscript,
     required this.initialDrafts,
+    this.source = DraftSource.voice,
+    this.autoCacheOnDismiss = true,
   });
 
   final AppController ctrl;
   final String initialTranscript;
   final List<VoiceTxDraft> initialDrafts;
+  final DraftSource source;
+  final bool autoCacheOnDismiss;
 
   @override
   State<VoiceReviewScreen> createState() => _VoiceReviewScreenState();
@@ -534,6 +542,30 @@ class _VoiceReviewScreenState extends State<VoiceReviewScreen> {
   late String _transcript = widget.initialTranscript;
   late List<VoiceTxDraft> _drafts = List<VoiceTxDraft>.from(widget.initialDrafts);
   bool _savingAll = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Immediately cache initial drafts so even an OS kill preserves them locally.
+    if (widget.autoCacheOnDismiss && _drafts.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _syncDraftCache());
+    }
+  }
+
+  Future<void> _syncDraftCache() async {
+    if (!widget.autoCacheOnDismiss) return;
+    final unsaved = _drafts
+        .where((d) => !d.isSaved)
+        .map((d) => PendingDraft.fromVoiceDraft(
+              d,
+              source: widget.source,
+              rawText: _transcript,
+            ))
+        .toList();
+    if (unsaved.isNotEmpty) {
+      await widget.ctrl.upsertPendingDrafts(unsaved);
+    }
+  }
 
   Future<void> _speakAgain() async {
     final text = await showModalBottomSheet<String>(
@@ -554,6 +586,7 @@ class _VoiceReviewScreenState extends State<VoiceReviewScreen> {
       _transcript = text.trim();
       _drafts = [..._drafts.where((d) => !d.isSaved), ...more];
     });
+    await _syncDraftCache();
   }
 
   Future<void> _editDraft(int index) async {
@@ -569,6 +602,7 @@ class _VoiceReviewScreenState extends State<VoiceReviewScreen> {
       setState(() {
         _drafts[index] = updated;
       });
+      await _syncDraftCache();
     }
   }
 
@@ -593,6 +627,7 @@ class _VoiceReviewScreenState extends State<VoiceReviewScreen> {
       categoryId: draft.type == TxnType.transfer ? null : draft.categoryId,
       subcategory: draft.type == TxnType.transfer ? null : draft.subcategory,
     );
+    await widget.ctrl.removePendingDraft(draft.id);
     if (!mounted) return;
     HapticFeedback.mediumImpact();
     setState(() {
@@ -620,6 +655,7 @@ class _VoiceReviewScreenState extends State<VoiceReviewScreen> {
       for (final i in readyIndices) {
         final d = _drafts[i];
         await widget.ctrl.addTransaction(_buildTxnFromDraft(d));
+        await widget.ctrl.removePendingDraft(d.id);
         _drafts[i] = d.copyWith(isSaved: true);
       }
       if (!mounted) return;
@@ -653,6 +689,7 @@ class _VoiceReviewScreenState extends State<VoiceReviewScreen> {
         subcategory: d.type == TxnType.transfer ? null : d.subcategory,
         date: d.date,
         note: d.note.trim(),
+        receiptPath: d.receiptPath,
         createdAt: DateTime.now(),
       );
 
@@ -662,52 +699,59 @@ class _VoiceReviewScreenState extends State<VoiceReviewScreen> {
     final ctrl = widget.ctrl;
     final pendingCount = _drafts.where((d) => !d.isSaved).length;
     final readyCount = _drafts.where((d) => !d.isSaved && d.hasRequiredFields).length;
+    final isOcr = widget.source == DraftSource.ocr;
 
     return Scaffold(
       backgroundColor: p.bg,
       appBar: AppBar(
-        title: Text('Review Voice Entries${pendingCount > 0 ? ' ($pendingCount)' : ''}'),
+        title: Text(
+          '${isOcr ? 'Review Receipt' : 'Review Voice Entries'}${pendingCount > 0 ? ' ($pendingCount)' : ''}',
+        ),
         actions: [
-          IconButton(
-            tooltip: 'Speak again',
-            icon: Icon(Icons.mic_rounded, color: p.accent),
-            onPressed: _speakAgain,
-          ),
+          if (!isOcr)
+            IconButton(
+              tooltip: 'Speak again',
+              icon: Icon(Icons.mic_rounded, color: p.accent),
+              onPressed: _speakAgain,
+            ),
         ],
       ),
       body: Column(
         children: [
-          // Subtle original transcript header
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              decoration: BoxDecoration(
-                color: p.surfaceElevated,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: p.border),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.graphic_eq_rounded, size: 16, color: p.accent),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '“$_transcript”',
-                      style: TextStyle(
-                        color: p.textSecondary,
-                        fontSize: 12.2,
-                        fontStyle: FontStyle.italic,
-                        fontWeight: FontWeight.w500,
+          // Subtle original transcript / OCR snippet header
+          if (_transcript.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(
+                  color: p.surfaceElevated,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: p.border),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(isOcr ? Icons.document_scanner_rounded : Icons.graphic_eq_rounded, size: 16, color: p.accent),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        isOcr ? _transcript : '“$_transcript”',
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: p.textSecondary,
+                          fontSize: 12.0,
+                          fontStyle: isOcr ? FontStyle.normal : FontStyle.italic,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
 
           Expanded(
             child: _drafts.isEmpty
@@ -847,7 +891,9 @@ class _VoiceReviewScreenState extends State<VoiceReviewScreen> {
                 GestureDetector(
                   onTap: () {
                     HapticFeedback.selectionClick();
-                    setState(() => _drafts.removeAt(index));
+                    final removed = _drafts.removeAt(index);
+                    widget.ctrl.removePendingDraft(removed.id);
+                    setState(() {});
                   },
                   child: Padding(
                     padding: const EdgeInsets.all(2),
@@ -856,6 +902,61 @@ class _VoiceReviewScreenState extends State<VoiceReviewScreen> {
                 ),
               ],
             ),
+            if (d.statusWarning != null && d.statusWarning!.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                decoration: BoxDecoration(
+                  color: p.expense.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: p.expense.withValues(alpha: 0.35)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.warning_amber_rounded, size: 14, color: p.expense),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        d.statusWarning!,
+                        style: TextStyle(color: p.expense, fontSize: 10.8, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            if (d.receiptPath != null &&
+                d.receiptPath!.isNotEmpty &&
+                File(d.receiptPath!).existsSync()) ...[
+              const SizedBox(height: 8),
+              GestureDetector(
+                onTap: () => showAttachmentViewer(
+                  context,
+                  filePath: d.receiptPath!,
+                  title: 'Receipt Screenshot',
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Image.file(
+                        File(d.receiptPath!),
+                        width: 44,
+                        height: 44,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Screenshot auto-attached · Tap to view',
+                      style: TextStyle(color: p.accent, fontSize: 11, fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 9),
 
             // Solid vs Dashed/Dotted pills
@@ -864,7 +965,7 @@ class _VoiceReviewScreenState extends State<VoiceReviewScreen> {
               runSpacing: 7,
               children: [
                 // Amount
-                _FieldPill(
+                DraftFieldPill(
                   label: (d.amount != null && d.amount! > 0) ? ctrl.fmt(d.amount!) : 'Amount?',
                   detected: f.amount && d.amount != null && d.amount! > 0,
                   accent: typeColor,
@@ -873,7 +974,7 @@ class _VoiceReviewScreenState extends State<VoiceReviewScreen> {
                   isBold: true,
                 ),
                 // Type
-                _FieldPill(
+                DraftFieldPill(
                   label: switch (d.type) {
                     TxnType.expense => 'Expense',
                     TxnType.income => 'Income',
@@ -888,7 +989,7 @@ class _VoiceReviewScreenState extends State<VoiceReviewScreen> {
                 ),
                 // Account / From -> To
                 if (isTransfer) ...[
-                  _FieldPill(
+                  DraftFieldPill(
                     label: acc != null ? 'From ${acc.name}' : 'From Account?',
                     detected: f.account && acc != null,
                     accent: p.transfer,
@@ -896,7 +997,7 @@ class _VoiceReviewScreenState extends State<VoiceReviewScreen> {
                     icon: acc == null ? Icons.account_balance_outlined : null,
                     onTap: () => _editDraft(index),
                   ),
-                  _FieldPill(
+                  DraftFieldPill(
                     label: toAcc != null ? 'To ${toAcc.name}' : 'To Account?',
                     detected: f.toAccount && toAcc != null,
                     accent: p.transfer,
@@ -905,7 +1006,7 @@ class _VoiceReviewScreenState extends State<VoiceReviewScreen> {
                     onTap: () => _editDraft(index),
                   ),
                 ] else ...[
-                  _FieldPill(
+                  DraftFieldPill(
                     label: acc?.name ?? 'Account?',
                     detected: f.account && acc != null,
                     accent: p.accent,
@@ -914,7 +1015,7 @@ class _VoiceReviewScreenState extends State<VoiceReviewScreen> {
                     onTap: () => _editDraft(index),
                   ),
                   // Category (hidden for transfers)
-                  _FieldPill(
+                  DraftFieldPill(
                     label: cat != null
                         ? (d.subcategory != null ? '${cat.name} · ${d.subcategory}' : cat.name)
                         : 'Category?',
@@ -928,7 +1029,7 @@ class _VoiceReviewScreenState extends State<VoiceReviewScreen> {
                   ),
                 ],
                 // Date pill (solid; muted when implicit Today)
-                _FieldPill(
+                DraftFieldPill(
                   label: dateText,
                   detected: true,
                   subtle: !f.date && isToday,
@@ -937,7 +1038,7 @@ class _VoiceReviewScreenState extends State<VoiceReviewScreen> {
                   onTap: () => _editDraft(index),
                 ),
                 // Note pill
-                _FieldPill(
+                DraftFieldPill(
                   label: d.note.isNotEmpty ? d.note : 'Note?',
                   detected: f.note && d.note.isNotEmpty,
                   accent: p.textPrimary,
@@ -991,8 +1092,9 @@ class _VoiceReviewScreenState extends State<VoiceReviewScreen> {
   }
 }
 
-class _FieldPill extends StatelessWidget {
-  const _FieldPill({
+class DraftFieldPill extends StatelessWidget {
+  const DraftFieldPill({
+    super.key,
     required this.label,
     required this.detected,
     required this.accent,

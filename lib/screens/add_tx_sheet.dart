@@ -225,7 +225,7 @@ class _AddTxSheetState extends State<AddTxSheet> {
         }
       }
     }
-    _receiptPath = widget.existing?.receiptPath;
+    _receiptPath = vd?.receiptPath ?? widget.existing?.receiptPath;
     _isStarred = seed?.isStarred ?? false;
     _tags = List<String>.from(parseTags(seed?.tag ?? ''));
     _noteCtrl = TextEditingController(text: vd?.note ?? seed?.note ?? '');
@@ -645,6 +645,8 @@ class _AddTxSheetState extends State<AddTxSheet> {
         clearSubcategory: _mode == _EntryMode.transfer,
         note: cleanNote,
         date: _date,
+        receiptPath: _receiptPath,
+        clearReceiptPath: _receiptPath == null,
         detectedFields: VoiceDetectedFields(
           amount: true,
           type: true,

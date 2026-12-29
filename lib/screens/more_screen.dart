@@ -10,6 +10,7 @@ import '../services/formatters.dart';
 import '../services/ledgr_full_excel_service.dart';
 import '../services/money_manager_excel_service.dart';
 import '../services/money_manager_sqlite_service.dart';
+import '../services/reminder_service.dart';
 import '../state/app_controller.dart';
 import '../theme/ledgr_theme.dart';
 import '../widgets/category_icon.dart';
@@ -297,8 +298,8 @@ class _MoreScreenState extends State<MoreScreen> {
             _collapsibleSection(
               context,
               keyId: 'power_tools',
-              title: 'POWER TOOLS',
-              summary: '7 tools · Rules, templates, tags, budgets',
+              title: 'TRACKING & TOOLS',
+              summary: 'Rules, templates, categories, tags & budgets',
               icon: Icons.bolt_rounded,
               color: p.accent,
               child: Column(
@@ -317,7 +318,7 @@ class _MoreScreenState extends State<MoreScreen> {
                     icon: Icons.bookmark_rounded,
                     color: p.warning,
                     title: 'Quick Templates',
-                    subtitle: '${ctrl.bookmarks.length} one-tap bookmarks',
+                    subtitle: '${ctrl.bookmarks.length} templates (also synced to Quick-Tap Widget)',
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => BookmarksScreen(ctrl: ctrl))),
                   ),
                   _div(p),
@@ -369,15 +370,98 @@ class _MoreScreenState extends State<MoreScreen> {
                     subtitle: '${ctrl.budgets.length} budgets active',
                     onTap: () => showBudgetEditorSheet(context, ctrl: ctrl),
                   ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 10),
+            _collapsibleSection(
+              context,
+              keyId: 'reminders_automation',
+              title: 'REMINDERS & WIDGETS',
+              summary: ctrl.reminderEnabled
+                  ? 'Daily at ${_fmtReminderTime(ctrl.reminderHour, ctrl.reminderMinute)} · Home widgets'
+                  : 'Daily reminder off · Home widgets',
+              icon: Icons.notifications_active_rounded,
+              color: ctrl.reminderEnabled ? p.income : p.accent,
+              child: Column(
+                children: [
+                  LedgrGlassSwitchTile(
+                    secondary: _iconBox(Icons.alarm_rounded, ctrl.reminderEnabled ? p.income : p.textSecondary),
+                    title: Text('Daily Expense Reminder', style: TextStyle(color: p.textPrimary, fontSize: 14, fontWeight: FontWeight.w600)),
+                    subtitle: Text(
+                      ctrl.reminderEnabled
+                          ? 'Notification every day at ${_fmtReminderTime(ctrl.reminderHour, ctrl.reminderMinute)}'
+                          : 'Nudge with Log Now, Voice Log & Already Logged actions',
+                      style: TextStyle(color: p.textTertiary, fontSize: 11.5),
+                    ),
+                    value: ctrl.reminderEnabled,
+                    activeColor: p.income,
+                    onChanged: (next) async {
+                      if (next) {
+                        final granted = await ReminderService.requestPermission();
+                        if (!granted) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Notification permission denied. Enable it in Android settings.')),
+                            );
+                          }
+                          return;
+                        }
+                      }
+                      await ctrl.setReminderSettings(enabled: next);
+                      await ReminderService.syncSchedule(
+                        enabled: next,
+                        hour: ctrl.reminderHour,
+                        minute: ctrl.reminderMinute,
+                      );
+                    },
+                  ),
+                  _div(p),
+                  _tile(
+                    context,
+                    icon: Icons.schedule_rounded,
+                    color: p.accent,
+                    title: 'Reminder Time',
+                    subtitle: _fmtReminderTime(ctrl.reminderHour, ctrl.reminderMinute),
+                    onTap: () => _pickReminderTime(context),
+                  ),
                   _div(p),
                   _tile(
                     context,
                     icon: Icons.widgets_rounded,
                     color: p.accent,
                     title: 'Home Screen Widgets',
-                    subtitle: '8 widgets · Cards, Accounts, Chart, Categories, Budgets',
+                    subtitle: '12 widgets · Incl. Quick-Tap Log (no app open)',
                     onTap: () => _showWidgetsGuide(context),
                   ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 10),
+            _collapsibleSection(
+              context,
+              keyId: 'home_banners',
+              title: 'HOME BANNERS',
+              summary: '${_enabledBannerCount(ctrl)} of 7 alerts shown when triggered',
+              icon: Icons.view_agenda_rounded,
+              color: p.warning,
+              child: Column(
+                children: [
+                  _bannerToggle(p, ctrl, 'banner_budget_alerts', 'Budget Alerts', 'Warn when approaching or exceeding budgets', ctrl.showBannerBudgetAlerts, Icons.track_changes_rounded, p.expense),
+                  _div(p),
+                  _bannerToggle(p, ctrl, 'banner_low_balance', 'Low Balance Alerts', 'Alert when an account drops below minimum balance', ctrl.showBannerLowBalance, Icons.account_balance_outlined, p.warning),
+                  _div(p),
+                  _bannerToggle(p, ctrl, 'banner_insufficient_sip', 'Insufficient SIP Balance', 'Alert when balance cannot cover remaining SIPs this month', ctrl.showBannerInsufficientSip, Icons.savings_outlined, p.expense),
+                  _div(p),
+                  _bannerToggle(p, ctrl, 'banner_urgent_cards', 'Urgent Card Due Alerts', 'Show credit card bills due within 5 days', ctrl.showBannerUrgentCards, Icons.credit_card_rounded, p.expense),
+                  _div(p),
+                  _bannerToggle(p, ctrl, 'banner_upcoming_loan', 'Upcoming Loan EMI', 'Show upcoming loan EMI installments', ctrl.showBannerUpcomingLoan, Icons.home_work_outlined, p.accent),
+                  _div(p),
+                  _bannerToggle(p, ctrl, 'banner_ongoing_emis', 'Ongoing Purchase EMIs', 'Show consolidated progress of card/account EMIs', ctrl.showBannerOngoingEmis, Icons.credit_score_rounded, p.accent),
+                  _div(p),
+                  _bannerToggle(p, ctrl, 'banner_upcoming_sips', 'Upcoming SIPs This Month', 'Show remaining active SIPs due this month', ctrl.showBannerUpcomingSips, Icons.trending_up_rounded, p.income),
                 ],
               ),
             ),
@@ -520,7 +604,7 @@ class _MoreScreenState extends State<MoreScreen> {
                       icon: Icons.lock_rounded,
                       color: p.accent,
                       title: 'Lock App Now',
-                      subtitle: 'Test Samsung Face Unlock / Fingerprint prompt',
+                      subtitle: 'Immediately lock with Face Unlock or Fingerprint',
                       onTap: ctrl.lockApp,
                     ),
                   ],
@@ -745,13 +829,63 @@ class _MoreScreenState extends State<MoreScreen> {
             const SizedBox(height: 20),
             Center(
               child: Text(
-                'LEDGR v2.0.0 · MAJOR RELEASE',
+                'LEDGR v2.1.0',
                 style: microLabel(p.textTertiary, size: 9.5, spacing: 1.5),
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  String _fmtReminderTime(int hour, int minute) {
+    final dt = DateTime(2026, 1, 1, hour, minute);
+    return DateFormat('h:mm a').format(dt);
+  }
+
+  int _enabledBannerCount(AppController ctrl) => [
+        ctrl.showBannerBudgetAlerts,
+        ctrl.showBannerLowBalance,
+        ctrl.showBannerInsufficientSip,
+        ctrl.showBannerUrgentCards,
+        ctrl.showBannerUpcomingLoan,
+        ctrl.showBannerOngoingEmis,
+        ctrl.showBannerUpcomingSips,
+      ].where((v) => v).length;
+
+  Widget _bannerToggle(
+    LedgrPalette p,
+    AppController ctrl,
+    String key,
+    String title,
+    String subtitle,
+    bool value,
+    IconData icon,
+    Color color,
+  ) {
+    return LedgrGlassSwitchTile(
+      secondary: _iconBox(icon, value ? color : p.textTertiary),
+      title: Text(title, style: TextStyle(color: p.textPrimary, fontSize: 13.6, fontWeight: FontWeight.w600)),
+      subtitle: Text(subtitle, style: TextStyle(color: p.textTertiary, fontSize: 11.2)),
+      value: value,
+      activeColor: color,
+      onChanged: (next) => ctrl.setBannerVisibility(key, next),
+    );
+  }
+
+  Future<void> _pickReminderTime(BuildContext context) async {
+    final ctrl = widget.ctrl;
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: ctrl.reminderHour, minute: ctrl.reminderMinute),
+    );
+    if (picked == null || !context.mounted) return;
+    await ctrl.setReminderSettings(hour: picked.hour, minute: picked.minute);
+    await ReminderService.syncSchedule(
+      enabled: ctrl.reminderEnabled,
+      hour: picked.hour,
+      minute: picked.minute,
     );
   }
 
@@ -1095,15 +1229,16 @@ class _MoreScreenState extends State<MoreScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('HOME SCREEN WIDGETS (8)', style: microLabel(p.accent, size: 9.5)),
+                  Text('HOME SCREEN WIDGETS (12)', style: microLabel(p.accent, size: 9.5)),
                   const SizedBox(height: 6),
                   Text(
-                    'Long-press your Samsung home screen → tap Widgets → scroll to Ledgr. '
-                    'Turning on Privacy Mode masks every number across all 8 widgets.',
+                    'Long-press your home screen → tap Widgets → scroll to Ledgr. '
+                    'Turning on Privacy Mode masks every number across all 12 widgets.',
                     style: TextStyle(color: p.textSecondary, fontSize: 12.6, height: 1.42),
                   ),
                   const SizedBox(height: 12),
                   Text(
+                    '• Quick-Tap Log (4×2) — Instant 1-tap logging from your Quick Templates without opening the app\n'
                     '• Balance Overview (4×2) — Net worth, income, expense, budget & quick add\n'
                     '• Quick Add Bar (4×1) — One-tap + Expense, + Income, + Transfer & Stats\n'
                     '• Compact Balance Pill (2×1) — Mini net worth + today spend\n'
@@ -1111,7 +1246,10 @@ class _MoreScreenState extends State<MoreScreen> {
                     '• Account Group (4×2) — Live balances for any account type below\n'
                     '• 14-Day Activity Chart (4×2) — Green/red sparkbar chart\n'
                     '• Top Categories (4×2) — This month\'s top spending bars\n'
-                    '• Budgets Tracker (4×2) — Progress bars with alert colors',
+                    '• Budgets Tracker (4×2) — Progress bars with alert colors\n'
+                    '• Net Worth Trend (4×2) — 30-day sparkline & delta\n'
+                    '• Budget Pace (4×1) — Daily spending pace bar\n'
+                    '• 7-Day No-Spend Streak (4×1) — Visual weekly streak tiles',
                     style: TextStyle(color: p.textPrimary, fontSize: 12.3, height: 1.55),
                   ),
                   if (availableGroups.isNotEmpty) ...[

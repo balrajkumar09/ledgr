@@ -13,7 +13,7 @@ import '../widgets/tx_row.dart';
 import 'add_tx_sheet.dart';
 import 'budgets_sheet.dart';
 import 'category_detail_screen.dart';
-import 'more_screen.dart';
+import '../widgets/ledgr_header_actions.dart';
 
 enum _StatsMode { expense, income, budget }
 enum _StatsPeriod { weekly, monthly, yearly }
@@ -195,15 +195,7 @@ class _StatsScreenState extends State<StatsScreen> {
                     onTap: () => _shiftPage(1),
                   ),
                   const SizedBox(width: 6),
-                  LedgrGlassIconBtn(
-                    icon: Icons.settings_outlined,
-                    iconColor: p.textSecondary,
-                    tooltip: 'Settings',
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => MoreScreen(ctrl: ctrl)),
-                    ),
-                  ),
+                  LedgrHeaderActions(ctrl: ctrl),
                 ],
               ),
             ),

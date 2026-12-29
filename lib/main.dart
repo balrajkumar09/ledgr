@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'models/models.dart';
 import 'screens/home_shell.dart';
 import 'services/biometric_service.dart';
+import 'services/reminder_service.dart';
 import 'state/app_controller.dart';
 import 'theme/ledgr_theme.dart';
 import 'widgets/biometric_lock_screen.dart';
@@ -39,6 +40,11 @@ class _LedgrAppState extends State<LedgrApp> {
     super.initState();
     _lifecycle = AppLifecycleListener(
       onResume: () async {
+        // Reload if the Quick-Tap home-screen widget inserted a transaction while backgrounded.
+        final widgetDirty = await ReminderService.consumeDbDirtyFromWidget();
+        if (widgetDirty) {
+          await widget.ctrl.reloadAll();
+        }
         // Never re-lock while a biometric/PIN dialog or system picker is active.
         if (BiometricService.instance.isAuthenticating) return;
         if (widget.ctrl.suppressNextAutoLock) {

@@ -9,7 +9,7 @@ import '../theme/ledgr_theme.dart';
 import '../widgets/insights_charts.dart';
 import '../widgets/ledgr_glass.dart';
 import '../widgets/motion.dart';
-import 'more_screen.dart';
+import '../widgets/ledgr_header_actions.dart';
 
 /// Dedicated visual analytics hub isolated in its own bottom-navigation tab
 /// so existing Transactions, Stats, Assets, and More tabs remain completely uncluttered.
@@ -512,17 +512,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
                       ),
                       _monthBtn(p, Icons.chevron_right_rounded, () => _shiftMonth(1)),
                       const SizedBox(width: 6),
-                      LedgrGlassIconBtn(
-                        size: 30,
-                        radius: 10,
-                        icon: Icons.settings_outlined,
-                        iconColor: p.textSecondary,
-                        tooltip: 'Settings',
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => MoreScreen(ctrl: ctrl)),
-                        ),
-                      ),
+                      LedgrHeaderActions(ctrl: ctrl),
                     ],
                   ),
                   const SizedBox(height: 10),

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/draft_models.dart';
 import '../models/investment_models.dart';
 import '../models/loan_models.dart';
 import '../models/models.dart';
@@ -48,6 +49,23 @@ class AppController extends ChangeNotifier {
   bool txHeaderExpanded = true;
   bool txBarShowIncome = true;
   bool txBarShowExpense = true;
+
+  // Home screen banner visibility toggles (all ON by default, synced in Full Backup/Restore)
+  bool showBannerBudgetAlerts = true;
+  bool showBannerLowBalance = true;
+  bool showBannerUrgentCards = true;
+  bool showBannerUpcomingLoan = true;
+  bool showBannerOngoingEmis = true;
+  bool showBannerUpcomingSips = true;
+  bool showBannerInsufficientSip = true;
+
+  // Daily reminder notification settings (default off, 21:30)
+  bool reminderEnabled = false;
+  int reminderHour = 21;
+  int reminderMinute = 30;
+
+  // Locally cached unsaved voice / OCR drafts (NEVER included in backups)
+  List<PendingDraft> pendingDrafts = [];
 
   // Live filter applied to Transactions tab list
   TxFilter activeListFilter = const TxFilter();
@@ -279,6 +297,33 @@ class AppController extends ChangeNotifier {
     lastTxCategoryId = p.getString('last_tx_category_id');
     lastTxSubcategory = p.getString('last_tx_subcategory');
     lastCopyDateChoice = p.getString('last_copy_date_choice') ?? 'today';
+
+    showBannerBudgetAlerts = p.getBool('banner_budget_alerts') ?? true;
+    showBannerLowBalance = p.getBool('banner_low_balance') ?? true;
+    showBannerUrgentCards = p.getBool('banner_urgent_cards') ?? true;
+    showBannerUpcomingLoan = p.getBool('banner_upcoming_loan') ?? true;
+    showBannerOngoingEmis = p.getBool('banner_ongoing_emis') ?? true;
+    showBannerUpcomingSips = p.getBool('banner_upcoming_sips') ?? true;
+    showBannerInsufficientSip = p.getBool('banner_insufficient_sip') ?? true;
+
+    reminderEnabled = p.getBool('reminder_enabled') ?? false;
+    reminderHour = (p.getInt('reminder_hour') ?? 21).clamp(0, 23);
+    reminderMinute = (p.getInt('reminder_minute') ?? 30).clamp(0, 59);
+
+    final draftsRaw = p.getString('pending_drafts');
+    if (draftsRaw != null && draftsRaw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(draftsRaw) as List<dynamic>;
+        pendingDrafts = decoded
+            .whereType<Map>()
+            .map((m) => PendingDraft.fromJson(Map<String, dynamic>.from(m)))
+            .toList();
+      } catch (_) {
+        pendingDrafts = [];
+      }
+    } else {
+      pendingDrafts = [];
+    }
   }
 
   void _ensureGroupOrderComplete() {
@@ -421,6 +466,29 @@ class AppController extends ChangeNotifier {
       _ => 'On track',
     };
     final streak7 = InsightsEngine.computeSevenDayStreak(transactions, nowOverride: now);
+    final quickTemplatesPayload = bookmarks.take(20).map((bm) {
+      final acc = accountMap[bm.accountId];
+      final fullAmt = formatMoney(
+        bm.amount,
+        currencyCode: primaryCurrency,
+        indianGrouping: indianGrouping,
+        obscure: hideBalances,
+      );
+      return <String, Object?>{
+        'id': bm.id,
+        'label': bm.label,
+        'type': bm.type.name,
+        'amount': bm.amount,
+        'fee': 0.0,
+        'amountText': fullAmt,
+        'accountId': bm.accountId,
+        'accountName': acc?.name ?? '',
+        'toAccountId': bm.toAccountId ?? '',
+        'categoryId': bm.categoryId ?? '',
+        'subcategory': bm.subcategory ?? '',
+        'note': bm.note.isEmpty ? bm.label : bm.note,
+      };
+    }).toList();
 
     await WidgetSyncService.syncSummary(
       netWorth: fmt(netWorth),
@@ -447,6 +515,7 @@ class AppController extends ChangeNotifier {
       paceStatus: paceData.status,
       streakLevels: streak7.levels,
       streakDays: streak7.streak,
+      quickTemplates: quickTemplatesPayload,
     );
   }
 
@@ -2828,6 +2897,16 @@ class AppController extends ChangeNotifier {
         'card_util_high_pct': cardUtilHighPct.toString(),
         'insights_top_n': insightsTopN.toString(),
         'insights_sankey_fees': insightsIncludeFeesInSankey ? '1' : '0',
+        'banner_budget_alerts': showBannerBudgetAlerts ? '1' : '0',
+        'banner_low_balance': showBannerLowBalance ? '1' : '0',
+        'banner_urgent_cards': showBannerUrgentCards ? '1' : '0',
+        'banner_upcoming_loan': showBannerUpcomingLoan ? '1' : '0',
+        'banner_ongoing_emis': showBannerOngoingEmis ? '1' : '0',
+        'banner_upcoming_sips': showBannerUpcomingSips ? '1' : '0',
+        'banner_insufficient_sip': showBannerInsufficientSip ? '1' : '0',
+        'reminder_enabled': reminderEnabled ? '1' : '0',
+        'reminder_hour': reminderHour.toString(),
+        'reminder_minute': reminderMinute.toString(),
       };
 
   /// Non-destructively imports a Money Manager SQLite backup:
@@ -3165,6 +3244,35 @@ class AppController extends ChangeNotifier {
       insightsIncludeFeesInSankey = s['insights_sankey_fees'] == '1';
       await p?.setBool('insights_sankey_fees', insightsIncludeFeesInSankey);
     }
+    Future<void> restoreBool(String key, void Function(bool) apply) async {
+      if (s.containsKey(key)) {
+        final v = s[key] == '1';
+        apply(v);
+        await p?.setBool(key, v);
+      }
+    }
+    await restoreBool('banner_budget_alerts', (v) => showBannerBudgetAlerts = v);
+    await restoreBool('banner_low_balance', (v) => showBannerLowBalance = v);
+    await restoreBool('banner_urgent_cards', (v) => showBannerUrgentCards = v);
+    await restoreBool('banner_upcoming_loan', (v) => showBannerUpcomingLoan = v);
+    await restoreBool('banner_ongoing_emis', (v) => showBannerOngoingEmis = v);
+    await restoreBool('banner_upcoming_sips', (v) => showBannerUpcomingSips = v);
+    await restoreBool('banner_insufficient_sip', (v) => showBannerInsufficientSip = v);
+    await restoreBool('reminder_enabled', (v) => reminderEnabled = v);
+    if (s.containsKey('reminder_hour')) {
+      final parsed = int.tryParse(s['reminder_hour'] ?? '');
+      if (parsed != null) {
+        reminderHour = parsed.clamp(0, 23);
+        await p?.setInt('reminder_hour', reminderHour);
+      }
+    }
+    if (s.containsKey('reminder_minute')) {
+      final parsed = int.tryParse(s['reminder_minute'] ?? '');
+      if (parsed != null) {
+        reminderMinute = parsed.clamp(0, 59);
+        await p?.setInt('reminder_minute', reminderMinute);
+      }
+    }
     _ensureGroupOrderComplete();
     await p?.setStringList('account_group_order', accountGroupOrder);
 
@@ -3211,6 +3319,213 @@ class AppController extends ChangeNotifier {
     insightsIncludeFeesInSankey = include;
     await _prefs?.setBool('insights_sankey_fees', include);
     notifyListeners();
+  }
+
+  // ---- HOME BANNER VISIBILITY TOGGLES ----
+  Future<void> setBannerVisibility(String key, bool visible) async {
+    switch (key) {
+      case 'banner_budget_alerts':
+        showBannerBudgetAlerts = visible;
+      case 'banner_low_balance':
+        showBannerLowBalance = visible;
+      case 'banner_urgent_cards':
+        showBannerUrgentCards = visible;
+      case 'banner_upcoming_loan':
+        showBannerUpcomingLoan = visible;
+      case 'banner_ongoing_emis':
+        showBannerOngoingEmis = visible;
+      case 'banner_upcoming_sips':
+        showBannerUpcomingSips = visible;
+      case 'banner_insufficient_sip':
+        showBannerInsufficientSip = visible;
+      default:
+        return;
+    }
+    await _prefs?.setBool(key, visible);
+    notifyListeners();
+  }
+
+  // ---- DAILY REMINDER SETTINGS ----
+  Future<void> setReminderSettings({
+    bool? enabled,
+    int? hour,
+    int? minute,
+  }) async {
+    if (enabled != null) {
+      reminderEnabled = enabled;
+      await _prefs?.setBool('reminder_enabled', enabled);
+    }
+    if (hour != null) {
+      reminderHour = hour.clamp(0, 23);
+      await _prefs?.setInt('reminder_hour', reminderHour);
+    }
+    if (minute != null) {
+      reminderMinute = minute.clamp(0, 59);
+      await _prefs?.setInt('reminder_minute', reminderMinute);
+    }
+    notifyListeners();
+  }
+
+  // ---- LOCALLY CACHED DRAFTS (EXCLUDED FROM BACKUPS) ----
+  int get pendingDraftCount => pendingDrafts.length;
+
+  Future<void> _persistPendingDrafts() async {
+    await _prefs?.setString(
+      'pending_drafts',
+      jsonEncode(pendingDrafts.map((d) => d.toJson()).toList()),
+    );
+  }
+
+  Future<void> upsertPendingDrafts(List<PendingDraft> incoming) async {
+    if (incoming.isEmpty) return;
+    for (final d in incoming) {
+      final idx = pendingDrafts.indexWhere((x) => x.id == d.id);
+      if (idx >= 0) {
+        pendingDrafts[idx] = d;
+      } else {
+        pendingDrafts.insert(0, d);
+      }
+    }
+    pendingDrafts.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    await _persistPendingDrafts();
+    notifyListeners();
+  }
+
+  Future<void> removePendingDraft(String id) async {
+    final before = pendingDrafts.length;
+    pendingDrafts.removeWhere((d) => d.id == id);
+    if (pendingDrafts.length != before) {
+      await _persistPendingDrafts();
+      notifyListeners();
+    }
+  }
+
+  Future<void> clearPendingDrafts() async {
+    if (pendingDrafts.isEmpty) return;
+    pendingDrafts = [];
+    await _persistPendingDrafts();
+    notifyListeners();
+  }
+
+  // ---- UPCOMING SIPs THIS MONTH & INSUFFICIENT BALANCE ALERTS ----
+  List<({
+    InvestmentSipPlan plan,
+    RecurringRule rule,
+    Account sourceAccount,
+    Account fundAccount,
+    DateTime dueDate,
+    double amount,
+  })> upcomingSipsThisMonth({DateTime? nowOverride}) {
+    final now = nowOverride ?? DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final monthEnd = DateTime(now.year, now.month + 1, 0); // inclusive last day of calendar month
+    final ruleById = {for (final r in recurringRules) r.id: r};
+    final out = <({
+      InvestmentSipPlan plan,
+      RecurringRule rule,
+      Account sourceAccount,
+      Account fundAccount,
+      DateTime dueDate,
+      double amount,
+    })>[];
+
+    for (final plan in investmentSipPlans) {
+      if (plan.isStopped || plan.recurringRuleId.isEmpty) continue;
+      final rule = ruleById[plan.recurringRuleId];
+      if (rule == null || !rule.isActive) continue;
+      final src = accountMap[rule.accountId];
+      final dst = accountMap[plan.accountId];
+      if (src == null || dst == null) continue;
+      if (src.isDisabled || dst.isDisabled) continue;
+
+      final endLimit = rule.endDate != null
+          ? DateTime(rule.endDate!.year, rule.endDate!.month, rule.endDate!.day)
+          : null;
+      var cursor = DateTime(rule.nextDueDate.year, rule.nextDueDate.month, rule.nextDueDate.day);
+      var guard = 0;
+      while (guard++ < 32) {
+        if (cursor.isAfter(monthEnd)) break;
+        if (endLimit != null && cursor.isAfter(endLimit)) break;
+        if (!cursor.isBefore(today)) {
+          out.add((
+            plan: plan,
+            rule: rule,
+            sourceAccount: src,
+            fundAccount: dst,
+            dueDate: cursor,
+            amount: rule.amount,
+          ));
+        }
+        final next = nextRecurringDate(cursor, rule.frequency, monthDays: rule.monthDays);
+        final nextDay = DateTime(next.year, next.month, next.day);
+        if (!nextDay.isAfter(cursor)) break;
+        cursor = nextDay;
+      }
+    }
+
+    out.sort((a, b) {
+      final dc = a.dueDate.compareTo(b.dueDate);
+      if (dc != 0) return dc;
+      return a.plan.title.toLowerCase().compareTo(b.plan.title.toLowerCase());
+    });
+    return out;
+  }
+
+  List<({
+    Account sourceAccount,
+    double requiredAmount,
+    double currentBalance,
+    double shortfall,
+    List<({String title, String fundName, DateTime dueDate, double amount})> sips,
+  })> insufficientSipBalanceAlerts({DateTime? nowOverride}) {
+    final upcoming = upcomingSipsThisMonth(nowOverride: nowOverride);
+    if (upcoming.isEmpty) return const [];
+
+    final bySrc = <String, List<({
+      InvestmentSipPlan plan,
+      RecurringRule rule,
+      Account sourceAccount,
+      Account fundAccount,
+      DateTime dueDate,
+      double amount,
+    })>>{};
+    for (final item in upcoming) {
+      if (item.sourceAccount.group.isLiability) continue;
+      bySrc.putIfAbsent(item.sourceAccount.id, () => []).add(item);
+    }
+
+    final alerts = <({
+      Account sourceAccount,
+      double requiredAmount,
+      double currentBalance,
+      double shortfall,
+      List<({String title, String fundName, DateTime dueDate, double amount})> sips,
+    })>[];
+
+    for (final entry in bySrc.entries) {
+      final items = entry.value;
+      final acc = items.first.sourceAccount;
+      final totalReq = items.fold<double>(0, (s, x) => s + x.amount);
+      if (acc.balance + 0.005 < totalReq) {
+        alerts.add((
+          sourceAccount: acc,
+          requiredAmount: totalReq,
+          currentBalance: acc.balance,
+          shortfall: totalReq - acc.balance,
+          sips: items
+              .map((x) => (
+                    title: x.plan.title,
+                    fundName: x.fundAccount.name,
+                    dueDate: x.dueDate,
+                    amount: x.amount,
+                  ))
+              .toList(),
+        ));
+      }
+    }
+
+    alerts.sort((a, b) => b.shortfall.compareTo(a.shortfall));
+    return alerts;
   }
 
   @override

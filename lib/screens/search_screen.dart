@@ -10,7 +10,7 @@ import '../widgets/ledgr_glass.dart';
 import '../widgets/motion.dart';
 import '../widgets/tx_row.dart';
 import 'add_tx_sheet.dart';
-import 'more_screen.dart';
+import '../widgets/ledgr_header_actions.dart';
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({
@@ -160,16 +160,8 @@ class _SearchScreenState extends State<SearchScreen> {
                 ],
               ),
               Padding(
-                padding: const EdgeInsets.only(right: 10),
-                child: LedgrGlassIconBtn(
-                  icon: Icons.settings_outlined,
-                  tooltip: 'Settings',
-                  iconColor: p.textSecondary,
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => MoreScreen(ctrl: widget.ctrl)),
-                  ),
-                ),
+                padding: const EdgeInsets.only(right: 12),
+                child: LedgrHeaderActions(ctrl: widget.ctrl),
               ),
             ],
           ),

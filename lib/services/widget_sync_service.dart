@@ -3,7 +3,8 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 /// Bridges live Ledgr data to all native Android Home Screen Widgets:
-/// Balance, Quick Add, Compact Pill, Credit Cards, Account Group, 14d Chart, Categories & Budgets.
+/// Balance, Quick Add, Compact Pill, Credit Cards, Account Group, 14d Chart, Categories,
+/// Budgets, Net Worth Sparkline, Budget Pace, Streak & Quick-Tap Log.
 /// All numeric fields respect the global Privacy Mode (`hidden`) flag.
 class WidgetSyncService {
   WidgetSyncService._();
@@ -34,6 +35,7 @@ class WidgetSyncService {
     String paceStatus = 'ok',
     List<int> streakLevels = const [],
     int streakDays = 0,
+    List<Map<String, Object?>> quickTemplates = const [],
   }) async {
     if (!Platform.isAndroid) return;
     try {
@@ -62,13 +64,14 @@ class WidgetSyncService {
         'paceStatus': paceStatus,
         'streakLevelsJson': jsonEncode(streakLevels),
         'streakDays': streakDays,
+        'quickTemplatesJson': jsonEncode(quickTemplates),
       });
     } catch (_) {
       // Safe no-op in tests or unsupported platforms.
     }
   }
 
-  /// Returns and clears any pending deep-link action launched from a widget tap.
+  /// Returns and clears any pending deep-link action launched from a widget or notification tap.
   static Future<String?> consumeLaunchAction() async {
     if (!Platform.isAndroid) return null;
     try {
