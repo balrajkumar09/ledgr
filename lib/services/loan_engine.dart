@@ -285,11 +285,56 @@ class LoanEngine {
     );
   }
 
-  /// Computes progress, interest paid so far, and sign-warning flag without altering history.
+  static bool isPrepaymentTxn(Txn tx, String loanAccountId) {
+    if (tx.type != TxnType.transfer || tx.toAccountId != loanAccountId) return false;
+    final tagsLower = parseTags(tx.tag).map((t) => t.toLowerCase());
+    return tagsLower.contains('prepayment') || tx.note.toLowerCase().contains('prepay');
+  }
+
+  static bool isDisbursementTxn(Txn tx, LoanMeta meta, String loanAccountId) {
+    final noteLower = tx.note.toLowerCase();
+    final tagsLower = parseTags(tx.tag).map((t) => t.toLowerCase());
+    if (tx.type == TxnType.transfer && tx.accountId == loanAccountId) {
+      if (meta.interestAccountId != null && tx.toAccountId == meta.interestAccountId) {
+        return false;
+      }
+      if (tagsLower.contains('disbursement') || noteLower.contains('disburs')) {
+        return true;
+      }
+      // Treat any non-interest, non-sync outgoing Loan transfer as a manual disbursement.
+      return !noteLower.contains('interest') && !noteLower.contains('sync');
+    }
+    if (tx.type == TxnType.expense && tx.accountId == loanAccountId) {
+      return tagsLower.contains('disbursement') || noteLower.contains('disburs');
+    }
+    return false;
+  }
+
+  /// Returns the next sequential EMI number (`paid regular EMIs + offset + 1`).
+  static int nextEmiNumber(LoanMeta meta, List<Txn> accountTxns) {
+    int count = 0;
+    for (final tx in accountTxns) {
+      if (tx.type == TxnType.transfer &&
+          tx.toAccountId == meta.accountId &&
+          !isPrepaymentTxn(tx, meta.accountId)) {
+        count++;
+      }
+    }
+    return count + meta.paidEmiCountOffset + 1;
+  }
+
+  /// Computes progress, sanctioned vs disbursed metrics, prepayments, next EMI #,
+  /// interest paid so far, and sign-warning flag dynamically from live balance & txns.
   /// Counts both Loan -> Interest Account transfers AND historical Loan interest expenses.
   static ({
     double outstanding,
     double originalPrincipal,
+    double sanctionedAmount,
+    double totalDisbursed,
+    double remainingToDisburse,
+    double totalPrepayments,
+    int emiCountPaid,
+    int nextEmiNumber,
     double principalPaid,
     double interestPaid,
     double progressPct,
@@ -301,12 +346,26 @@ class LoanEngine {
   }) {
     final negWarn = account.balance < -0.01;
     final outstanding = math.max(0.0, account.balance);
-    final orig = meta.originalPrincipal > 0 ? meta.originalPrincipal : outstanding;
-    final principalPaid = math.max(0.0, orig - outstanding);
-    final pct = orig > 0 ? (principalPaid / orig).clamp(0.0, 1.0) : 0.0;
+    final baseOrig = meta.originalPrincipal > 0 ? meta.originalPrincipal : outstanding;
 
+    double disbursedFromTxns = 0;
+    double totalPrepayments = 0;
+    int emiPaidCount = 0;
     double interestPaid = 0;
+
     for (final tx in accountTxns) {
+      if (isPrepaymentTxn(tx, account.id)) {
+        totalPrepayments += tx.amount;
+        continue;
+      }
+      if (tx.type == TxnType.transfer && tx.toAccountId == account.id) {
+        emiPaidCount++;
+        continue;
+      }
+      if (isDisbursementTxn(tx, meta, account.id)) {
+        disbursedFromTxns += tx.amount;
+        continue;
+      }
       if (tx.type == TxnType.transfer &&
           meta.interestAccountId != null &&
           tx.accountId == account.id &&
@@ -321,9 +380,23 @@ class LoanEngine {
       }
     }
 
+    final totalDisbursed = math.max(outstanding, baseOrig + disbursedFromTxns);
+    final sanctioned = meta.sanctionedAmount;
+    final remainingToDisburse =
+        sanctioned > 0 ? math.max(0.0, sanctioned - totalDisbursed) : 0.0;
+    final principalPaid = math.max(0.0, totalDisbursed - outstanding);
+    final pct = totalDisbursed > 0 ? (principalPaid / totalDisbursed).clamp(0.0, 1.0) : 0.0;
+    final totalEmisPaid = emiPaidCount + meta.paidEmiCountOffset;
+
     return (
       outstanding: outstanding,
-      originalPrincipal: orig,
+      originalPrincipal: totalDisbursed,
+      sanctionedAmount: sanctioned,
+      totalDisbursed: totalDisbursed,
+      remainingToDisburse: remainingToDisburse,
+      totalPrepayments: totalPrepayments,
+      emiCountPaid: totalEmisPaid,
+      nextEmiNumber: totalEmisPaid + 1,
       principalPaid: principalPaid,
       interestPaid: interestPaid,
       progressPct: pct,
@@ -332,7 +405,7 @@ class LoanEngine {
   }
 
   /// Computes next EMI due date & status pill for a loan account.
-  /// Detects if a transfer INTO the loan already occurred in the current cycle window.
+  /// Detects if a regular (non-prepayment) transfer INTO the loan occurred in the current cycle window.
   static ({
     DateTime dueDate,
     int daysDelta,
@@ -356,6 +429,7 @@ class LoanEngine {
       (t) =>
           t.type == TxnType.transfer &&
           t.toAccountId == meta.accountId &&
+          !isPrepaymentTxn(t, meta.accountId) &&
           !t.date.isBefore(cycleStart) &&
           t.date.isBefore(cycleEndExcl),
     );

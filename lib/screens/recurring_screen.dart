@@ -67,6 +67,7 @@ class RecurringScreen extends StatelessWidget {
                     final accountText = r.type == TxnType.transfer
                         ? '${acc?.name ?? ''} → ${dst?.name ?? ''}'
                         : '${acc?.name ?? ''}${r.subcategory != null ? ' · ${r.subcategory}' : (cat != null ? ' · ${cat.name}' : '')}';
+                    final linkedSip = ctrl.sipForRecurringRule(r.id);
 
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 12),
@@ -80,7 +81,7 @@ class RecurringScreen extends StatelessWidget {
                                 children: [
                                   CategoryBadge(
                                     iconName: displayIcon,
-                                    color: r.isActive ? color : p.textTertiary,
+                                    color: r.isActive ? (linkedSip != null ? const Color(0xFF10B981) : color) : p.textTertiary,
                                     size: 42,
                                     radius: 13,
                                   ),
@@ -89,13 +90,41 @@ class RecurringScreen extends StatelessWidget {
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        Text(
-                                          r.title,
-                                          style: TextStyle(
-                                            color: r.isActive ? p.textPrimary : p.textTertiary,
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w700,
-                                          ),
+                                        Row(
+                                          children: [
+                                            Flexible(
+                                              child: Text(
+                                                r.title,
+                                                style: TextStyle(
+                                                  color: r.isActive ? p.textPrimary : p.textTertiary,
+                                                  fontSize: 15,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                            if (linkedSip != null) ...[
+                                              const SizedBox(width: 6),
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                                                decoration: BoxDecoration(
+                                                  color: const Color(0xFF10B981).withValues(alpha: 0.18),
+                                                  borderRadius: BorderRadius.circular(6),
+                                                  border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.48)),
+                                                ),
+                                                child: const Text(
+                                                  'SIP',
+                                                  style: TextStyle(
+                                                    color: Color(0xFF10B981),
+                                                    fontSize: 9.2,
+                                                    fontWeight: FontWeight.w900,
+                                                    letterSpacing: 0.5,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ],
                                         ),
                                         const SizedBox(height: 2),
                                         Text(
@@ -103,7 +132,9 @@ class RecurringScreen extends StatelessWidget {
                                           style: TextStyle(color: p.accent, fontSize: 11.4, fontWeight: FontWeight.w700),
                                         ),
                                         Text(
-                                          accountText,
+                                          linkedSip != null
+                                              ? '$accountText · #sip'
+                                              : accountText,
                                           style: TextStyle(color: p.textSecondary, fontSize: 11.5),
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
@@ -153,8 +184,10 @@ class RecurringScreen extends StatelessWidget {
                                     onPressed: () async {
                                       final ok = await confirmDelete(
                                         context,
-                                        title: 'Delete schedule?',
-                                        message: 'Stop and remove "${r.title}"? You can undo for 30 seconds.',
+                                        title: linkedSip != null ? 'Delete SIP schedule?' : 'Delete schedule?',
+                                        message: linkedSip != null
+                                            ? 'This rule is synced to SIP "${linkedSip.title}". Stop and remove it? Past transactions remain intact.'
+                                            : 'Stop and remove "${r.title}"? You can undo for 30 seconds.',
                                       );
                                       if (ok) await ctrl.deleteRecurringRule(r.id);
                                     },

@@ -75,15 +75,18 @@ class LoanMeta {
   const LoanMeta({
     required this.accountId,
     this.originalPrincipal = 0,
+    this.sanctionedAmount = 0,
     required this.startDate,
     this.emiAmount = 0,
     this.dueDay = 5,
     this.defaultPayAccountId,
+    this.disbursementAccountId,
     this.interestAccountId,
     this.interestCategoryId,
     this.interestSubcategory,
     this.interestMode = LoanInterestMode.reducingMonthly,
     this.tenureMonths,
+    this.paidEmiCountOffset = 0,
     this.enableDueAlert = true,
     this.alertDaysBefore = 5,
     this.rateHistory = const [],
@@ -91,16 +94,22 @@ class LoanMeta {
   });
 
   final String accountId;
+  /// Baseline principal already disbursed prior to logging disbursement txns here.
   final double originalPrincipal;
+  /// Total approved/sanctioned loan limit (e.g. Home Loan ₹50L). 0 = not tracked.
+  final double sanctionedAmount;
   final DateTime startDate;
   final double emiAmount;
   final int dueDay;
   final String? defaultPayAccountId;
+  final String? disbursementAccountId;
   final String? interestAccountId;
   final String? interestCategoryId;
   final String? interestSubcategory;
   final LoanInterestMode interestMode;
   final int? tenureMonths;
+  /// Number of EMIs already paid before tracking started in Ledgr (shifts EMI # labels).
+  final int paidEmiCountOffset;
   final bool enableDueAlert;
   final int alertDaysBefore;
   final List<LoanRateChange> rateHistory;
@@ -116,11 +125,14 @@ class LoanMeta {
   LoanMeta copyWith({
     String? accountId,
     double? originalPrincipal,
+    double? sanctionedAmount,
     DateTime? startDate,
     double? emiAmount,
     int? dueDay,
     String? defaultPayAccountId,
     bool clearDefaultPayAccountId = false,
+    String? disbursementAccountId,
+    bool clearDisbursementAccountId = false,
     String? interestAccountId,
     bool clearInterestAccountId = false,
     String? interestCategoryId,
@@ -130,6 +142,7 @@ class LoanMeta {
     LoanInterestMode? interestMode,
     int? tenureMonths,
     bool clearTenureMonths = false,
+    int? paidEmiCountOffset,
     bool? enableDueAlert,
     int? alertDaysBefore,
     List<LoanRateChange>? rateHistory,
@@ -139,12 +152,16 @@ class LoanMeta {
       LoanMeta(
         accountId: accountId ?? this.accountId,
         originalPrincipal: originalPrincipal ?? this.originalPrincipal,
+        sanctionedAmount: sanctionedAmount ?? this.sanctionedAmount,
         startDate: startDate ?? this.startDate,
         emiAmount: emiAmount ?? this.emiAmount,
         dueDay: (dueDay ?? this.dueDay).clamp(1, 31),
         defaultPayAccountId: clearDefaultPayAccountId
             ? null
             : (defaultPayAccountId ?? this.defaultPayAccountId),
+        disbursementAccountId: clearDisbursementAccountId
+            ? null
+            : (disbursementAccountId ?? this.disbursementAccountId),
         interestAccountId: clearInterestAccountId
             ? null
             : (interestAccountId ?? this.interestAccountId),
@@ -156,6 +173,7 @@ class LoanMeta {
             : (interestSubcategory ?? this.interestSubcategory),
         interestMode: interestMode ?? this.interestMode,
         tenureMonths: clearTenureMonths ? null : (tenureMonths ?? this.tenureMonths),
+        paidEmiCountOffset: (paidEmiCountOffset ?? this.paidEmiCountOffset).clamp(0, 1000),
         enableDueAlert: enableDueAlert ?? this.enableDueAlert,
         alertDaysBefore: (alertDaysBefore ?? this.alertDaysBefore).clamp(1, 15),
         rateHistory: rateHistory ?? this.rateHistory,
@@ -165,15 +183,18 @@ class LoanMeta {
   Map<String, Object?> toJson() => {
         'accountId': accountId,
         'originalPrincipal': originalPrincipal,
+        if (sanctionedAmount > 0) 'sanctionedAmount': sanctionedAmount,
         'startDateMs': startDate.millisecondsSinceEpoch,
         'emiAmount': emiAmount,
         'dueDay': dueDay,
         if (defaultPayAccountId != null) 'defaultPayAccountId': defaultPayAccountId,
+        if (disbursementAccountId != null) 'disbursementAccountId': disbursementAccountId,
         if (interestAccountId != null) 'interestAccountId': interestAccountId,
         if (interestCategoryId != null) 'interestCategoryId': interestCategoryId,
         if (interestSubcategory != null) 'interestSubcategory': interestSubcategory,
         'interestMode': interestMode.name,
         if (tenureMonths != null) 'tenureMonths': tenureMonths,
+        if (paidEmiCountOffset > 0) 'paidEmiCountOffset': paidEmiCountOffset,
         'enableDueAlert': enableDueAlert,
         'alertDaysBefore': alertDaysBefore,
         'rateHistory': sortedRates.map((r) => r.toJson()).toList(),
@@ -193,17 +214,20 @@ class LoanMeta {
     return LoanMeta(
       accountId: (m['accountId'] as String?) ?? '',
       originalPrincipal: (m['originalPrincipal'] as num?)?.toDouble() ?? 0,
+      sanctionedAmount: (m['sanctionedAmount'] as num?)?.toDouble() ?? 0,
       startDate: DateTime.fromMillisecondsSinceEpoch(
         (m['startDateMs'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,
       ),
       emiAmount: (m['emiAmount'] as num?)?.toDouble() ?? 0,
       dueDay: ((m['dueDay'] as num?)?.toInt() ?? 5).clamp(1, 31),
       defaultPayAccountId: m['defaultPayAccountId'] as String?,
+      disbursementAccountId: m['disbursementAccountId'] as String?,
       interestAccountId: m['interestAccountId'] as String?,
       interestCategoryId: m['interestCategoryId'] as String?,
       interestSubcategory: m['interestSubcategory'] as String?,
       interestMode: LoanInterestModeMeta.fromName(m['interestMode'] as String?),
       tenureMonths: (m['tenureMonths'] as num?)?.toInt(),
+      paidEmiCountOffset: ((m['paidEmiCountOffset'] as num?)?.toInt() ?? 0).clamp(0, 1000),
       enableDueAlert: (m['enableDueAlert'] as bool?) ?? true,
       alertDaysBefore: ((m['alertDaysBefore'] as num?)?.toInt() ?? 5).clamp(1, 15),
       rateHistory: rates,

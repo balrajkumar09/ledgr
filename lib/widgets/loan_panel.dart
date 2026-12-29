@@ -242,17 +242,29 @@ class _LoanSummaryPanelState extends State<LoanSummaryPanel> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const SizedBox(height: 10),
-                            // Progress bar
+                            // Progress bar + Next EMI # indicator
                             Row(
                               children: [
                                 Text(
                                   '${(summary.progressPct * 100).toStringAsFixed(1)}% paid off',
                                   style: numericStyle(color: p.textPrimary, size: 12.8, weight: FontWeight.w800),
                                 ),
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                                  decoration: BoxDecoration(
+                                    color: p.accent.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    'Next #${summary.nextEmiNumber}',
+                                    style: TextStyle(color: p.accent, fontSize: 9.6, fontWeight: FontWeight.w800),
+                                  ),
+                                ),
                                 const Spacer(),
                                 Text(
-                                  '${ctrl.fmtCompact(summary.principalPaid)} / ${ctrl.fmtCompact(summary.originalPrincipal)}',
-                                  style: TextStyle(color: p.textTertiary, fontSize: 10.8, fontWeight: FontWeight.w600),
+                                  '${ctrl.fmtCompact(summary.principalPaid)} / ${ctrl.fmtCompact(summary.totalDisbursed)}',
+                                  style: TextStyle(color: p.textTertiary, fontSize: 10.6, fontWeight: FontWeight.w600),
                                 ),
                               ],
                             ),
@@ -266,7 +278,58 @@ class _LoanSummaryPanelState extends State<LoanSummaryPanel> {
                                 valueColor: AlwaysStoppedAnimation(p.income),
                               ),
                             ),
-                            const SizedBox(height: 12),
+                            if (summary.sanctionedAmount > 0 || summary.totalPrepayments > 0) ...[
+                              const SizedBox(height: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                decoration: BoxDecoration(
+                                  color: p.surfaceElevated,
+                                  borderRadius: BorderRadius.circular(11),
+                                  border: Border.all(color: p.border),
+                                ),
+                                child: Row(
+                                  children: [
+                                    if (summary.sanctionedAmount > 0) ...[
+                                      Expanded(
+                                        child: Text(
+                                          'Sanctioned ${ctrl.fmtCompact(summary.sanctionedAmount)}',
+                                          style: TextStyle(color: p.textSecondary, fontSize: 10.4, fontWeight: FontWeight.w700),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: Text(
+                                          'Disb. ${ctrl.fmtCompact(summary.totalDisbursed)}',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(color: p.accent, fontSize: 10.4, fontWeight: FontWeight.w800),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: Text(
+                                          'Undisb. ${ctrl.fmtCompact(summary.remainingToDisburse)}',
+                                          textAlign: TextAlign.right,
+                                          style: TextStyle(color: p.warning, fontSize: 10.4, fontWeight: FontWeight.w700),
+                                        ),
+                                      ),
+                                    ] else
+                                      Expanded(
+                                        child: Text(
+                                          'Prepayments recorded: ${ctrl.fmt(summary.totalPrepayments)}',
+                                          style: TextStyle(color: p.income, fontSize: 10.6, fontWeight: FontWeight.w800),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              if (summary.sanctionedAmount > 0 && summary.totalPrepayments > 0)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 4, left: 2),
+                                  child: Text(
+                                    'Prepayments so far: ${ctrl.fmt(summary.totalPrepayments)}',
+                                    style: TextStyle(color: p.income, fontSize: 10.2, fontWeight: FontWeight.w700),
+                                  ),
+                                ),
+                            ],
+                            const SizedBox(height: 10),
 
                             // Metrics grid (2x2 compact)
                             Row(
@@ -316,9 +379,9 @@ class _LoanSummaryPanelState extends State<LoanSummaryPanel> {
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 12),
+                            const SizedBox(height: 11),
 
-                            // 3 Smart Actions
+                            // Primary Action Row (3 clean actions)
                             Row(
                               children: [
                                 Expanded(
@@ -335,15 +398,51 @@ class _LoanSummaryPanelState extends State<LoanSummaryPanel> {
                                 Expanded(
                                   child: _actionBtn(
                                     p,
-                                    icon: Icons.sync_rounded,
-                                    label: 'Sync Bal.',
+                                    icon: Icons.bolt_rounded,
+                                    label: 'Prepay',
                                     color: p.income,
-                                    onTap: () => showSyncLoanBalanceSheet(context, ctrl: ctrl, account: acc, meta: meta),
+                                    onTap: () => showLoanPrepaymentSheet(context, ctrl: ctrl, account: acc, meta: meta),
                                   ),
                                 ),
                                 const SizedBox(width: 7),
                                 Expanded(
                                   child: _actionBtn(
+                                    p,
+                                    icon: Icons.account_balance_wallet_outlined,
+                                    label: 'Disburse',
+                                    color: p.warning,
+                                    onTap: () => showLoanDisbursementSheet(context, ctrl: ctrl, account: acc, meta: meta),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+
+                            // Secondary Action Row (compact subtle pills)
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _miniActionPill(
+                                    p,
+                                    icon: Icons.percent_rounded,
+                                    label: 'Rate',
+                                    color: p.accent,
+                                    onTap: () => showLoanRateChangeSheet(context, ctrl: ctrl, account: acc, meta: meta),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: _miniActionPill(
+                                    p,
+                                    icon: Icons.sync_rounded,
+                                    label: 'Sync Bal.',
+                                    color: p.textSecondary,
+                                    onTap: () => showSyncLoanBalanceSheet(context, ctrl: ctrl, account: acc, meta: meta),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: _miniActionPill(
                                     p,
                                     icon: Icons.swap_horiz_rounded,
                                     label: 'Interest',
@@ -547,6 +646,42 @@ class _LoanSummaryPanelState extends State<LoanSummaryPanel> {
     );
   }
 
+  Widget _miniActionPill(
+    LedgrPalette p, {
+    required IconData icon,
+    required String label,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return BouncyTap(
+      scaleFactor: 0.96,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 6.5, horizontal: 6),
+        decoration: BoxDecoration(
+          color: p.surfaceElevated,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: p.border),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 13, color: color),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                label,
+                style: TextStyle(color: p.textPrimary, fontSize: 10.6, fontWeight: FontWeight.w700),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   InputDecoration _miniInputDeco(LedgrPalette p, String label) => InputDecoration(
         labelText: label,
         labelStyle: TextStyle(color: p.textSecondary, fontSize: 11),
@@ -586,15 +721,18 @@ class _LoanConfigSheet extends StatefulWidget {
 
 class _LoanConfigSheetState extends State<_LoanConfigSheet> {
   late final TextEditingController _origCtrl;
+  late final TextEditingController _sanctionedCtrl;
   late final TextEditingController _emiCtrl;
   late final TextEditingController _dueDayCtrl;
   late final TextEditingController _tenureCtrl;
+  late final TextEditingController _emiOffsetCtrl;
   late final TextEditingController _alertDaysCtrl;
   late final TextEditingController _noteCtrl;
   late DateTime _startDate;
   late LoanInterestMode _mode;
   late bool _enableAlert;
   String? _defaultPayAccId;
+  String? _disbAccId;
   String? _interestAccId;
   String? _intCatId;
   String? _intSub;
@@ -609,15 +747,22 @@ class _LoanConfigSheetState extends State<_LoanConfigSheet> {
           ? e.originalPrincipal.toStringAsFixed(0)
           : (widget.account.balance > 0 ? widget.account.balance.toStringAsFixed(0) : ''),
     );
+    _sanctionedCtrl = TextEditingController(
+      text: e != null && e.sanctionedAmount > 0 ? e.sanctionedAmount.toStringAsFixed(0) : '',
+    );
     _emiCtrl = TextEditingController(text: e != null && e.emiAmount > 0 ? e.emiAmount.toStringAsFixed(0) : '');
     _dueDayCtrl = TextEditingController(text: (e?.dueDay ?? 5).toString());
     _tenureCtrl = TextEditingController(text: e?.tenureMonths?.toString() ?? '');
+    _emiOffsetCtrl = TextEditingController(
+      text: e != null && e.paidEmiCountOffset > 0 ? e.paidEmiCountOffset.toString() : '',
+    );
     _alertDaysCtrl = TextEditingController(text: (e?.alertDaysBefore ?? 5).toString());
     _noteCtrl = TextEditingController(text: e?.note ?? '');
     _startDate = e?.startDate ?? DateTime.now();
     _mode = e?.interestMode ?? LoanInterestMode.reducingMonthly;
     _enableAlert = e?.enableDueAlert ?? true;
     _defaultPayAccId = e?.defaultPayAccountId;
+    _disbAccId = e?.disbursementAccountId;
     _interestAccId = e?.interestAccountId;
     _intCatId = e?.interestCategoryId ?? widget.ctrl.defaultLoanInterestCategoryId();
     _intSub = e?.interestSubcategory;
@@ -627,9 +772,11 @@ class _LoanConfigSheetState extends State<_LoanConfigSheet> {
   @override
   void dispose() {
     _origCtrl.dispose();
+    _sanctionedCtrl.dispose();
     _emiCtrl.dispose();
     _dueDayCtrl.dispose();
     _tenureCtrl.dispose();
+    _emiOffsetCtrl.dispose();
     _alertDaysCtrl.dispose();
     _noteCtrl.dispose();
     super.dispose();
@@ -730,23 +877,28 @@ class _LoanConfigSheetState extends State<_LoanConfigSheet> {
 
   Future<void> _save() async {
     final orig = double.tryParse(_origCtrl.text.trim()) ?? 0;
+    final sanctioned = double.tryParse(_sanctionedCtrl.text.trim()) ?? 0;
     final emi = double.tryParse(_emiCtrl.text.trim()) ?? 0;
     final dueDay = (int.tryParse(_dueDayCtrl.text.trim()) ?? 5).clamp(1, 31);
     final tenure = int.tryParse(_tenureCtrl.text.trim());
+    final emiOffset = (int.tryParse(_emiOffsetCtrl.text.trim()) ?? 0).clamp(0, 1000);
     final alertDays = (int.tryParse(_alertDaysCtrl.text.trim()) ?? 5).clamp(1, 15);
 
     final meta = LoanMeta(
       accountId: widget.account.id,
       originalPrincipal: orig,
+      sanctionedAmount: sanctioned,
       startDate: _startDate,
       emiAmount: emi,
       dueDay: dueDay,
       defaultPayAccountId: _defaultPayAccId,
+      disbursementAccountId: _disbAccId,
       interestAccountId: _interestAccId,
       interestCategoryId: _intCatId,
       interestSubcategory: _intSub,
       interestMode: _mode,
       tenureMonths: tenure != null && tenure > 0 ? tenure : null,
+      paidEmiCountOffset: emiOffset,
       enableDueAlert: _enableAlert,
       alertDaysBefore: alertDays,
       rateHistory: _rates,
@@ -760,6 +912,7 @@ class _LoanConfigSheetState extends State<_LoanConfigSheet> {
   Widget build(BuildContext context) {
     final p = context.p;
     final payAcc = _defaultPayAccId != null ? widget.ctrl.accountMap[_defaultPayAccId!] : null;
+    final disbAcc = _disbAccId != null ? widget.ctrl.accountMap[_disbAccId!] : null;
     final interestAcc = _interestAccId != null ? widget.ctrl.accountMap[_interestAccId!] : null;
     final intCat = _intCatId != null ? widget.ctrl.categoryMap[_intCatId!] : null;
 
@@ -794,17 +947,25 @@ class _LoanConfigSheetState extends State<_LoanConfigSheet> {
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    Expanded(child: _field(p, _origCtrl, 'Original principal', num: true)),
+                    Expanded(child: _field(p, _sanctionedCtrl, 'Sanctioned limit (opt.)', num: true)),
                     const SizedBox(width: 10),
-                    Expanded(child: _field(p, _emiCtrl, 'Monthly EMI', num: true)),
+                    Expanded(child: _field(p, _origCtrl, 'Initial disbursed', num: true)),
                   ],
                 ),
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    Expanded(child: _field(p, _dueDayCtrl, 'EMI due day (1–31)', intOnly: true)),
+                    Expanded(child: _field(p, _emiCtrl, 'Monthly EMI', num: true)),
                     const SizedBox(width: 10),
+                    Expanded(child: _field(p, _dueDayCtrl, 'EMI due day (1–31)', intOnly: true)),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
                     Expanded(child: _field(p, _tenureCtrl, 'Tenure months (opt.)', intOnly: true)),
+                    const SizedBox(width: 10),
+                    Expanded(child: _field(p, _emiOffsetCtrl, 'EMIs paid earlier', intOnly: true)),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -859,6 +1020,23 @@ class _LoanConfigSheetState extends State<_LoanConfigSheet> {
                       title: 'DEFAULT EMI BANK ACCOUNT',
                     );
                     if (id != null) setState(() => _defaultPayAccId = id);
+                  },
+                ),
+                const SizedBox(height: 8),
+                _pickerRow(
+                  p,
+                  label: 'Default Disbursement Account',
+                  value: disbAcc?.name ?? 'Same as EMI bank / ask',
+                  icon: Icons.account_balance_wallet_outlined,
+                  onClear: _disbAccId != null ? () => setState(() => _disbAccId = null) : null,
+                  onTap: () async {
+                    final id = await showAccountPickerSheet(
+                      context,
+                      ctrl: widget.ctrl,
+                      selectedAccountId: _disbAccId,
+                      title: 'DISBURSEMENT CREDIT ACCOUNT',
+                    );
+                    if (id != null && id != widget.account.id) setState(() => _disbAccId = id);
                   },
                 ),
                 const SizedBox(height: 8),
@@ -1114,6 +1292,7 @@ class _LogLoanEmiSheetState extends State<_LogLoanEmiSheet> {
   late final TextEditingController _prinCtrl;
   late final TextEditingController _intCtrl;
   late final TextEditingController _noteCtrl;
+  late int _emiNumber;
 
   @override
   void initState() {
@@ -1124,6 +1303,10 @@ class _LogLoanEmiSheetState extends State<_LogLoanEmiSheet> {
     _interestAccId = widget.meta.interestAccountId;
     _catId = widget.meta.interestCategoryId ?? widget.ctrl.defaultLoanInterestCategoryId();
     _sub = widget.meta.interestSubcategory;
+    _emiNumber = LoanEngine.nextEmiNumber(
+      widget.meta,
+      widget.ctrl.transactionsForAccount(widget.account.id),
+    );
     final split = LoanEngine.estimateEmiSplit(
       meta: widget.meta,
       outstandingBalance: widget.account.balance,
@@ -1131,7 +1314,7 @@ class _LogLoanEmiSheetState extends State<_LogLoanEmiSheet> {
     );
     _prinCtrl = TextEditingController(text: split.principal > 0 ? split.principal.toStringAsFixed(2) : '');
     _intCtrl = TextEditingController(text: split.interest > 0 ? split.interest.toStringAsFixed(2) : '');
-    _noteCtrl = TextEditingController(text: '${widget.account.name} EMI');
+    _noteCtrl = TextEditingController(text: '${widget.account.name} · EMI #$_emiNumber');
   }
 
   @override
@@ -1179,7 +1362,7 @@ class _LogLoanEmiSheetState extends State<_LogLoanEmiSheet> {
             accountId: widget.account.id,
             toAccountId: intAccId,
             date: _date,
-            note: '${widget.account.name} Interest',
+            note: '${widget.account.name} · EMI #$_emiNumber Interest',
             createdAt: now,
           ));
         } else {
@@ -1191,7 +1374,7 @@ class _LogLoanEmiSheetState extends State<_LogLoanEmiSheet> {
             categoryId: _catId,
             subcategory: _sub,
             date: _date,
-            note: '${widget.account.name} Interest',
+            note: '${widget.account.name} · EMI #$_emiNumber Interest',
             createdAt: now,
           ));
         }
@@ -1206,7 +1389,7 @@ class _LogLoanEmiSheetState extends State<_LogLoanEmiSheet> {
           accountId: bankId,
           toAccountId: widget.account.id,
           date: _date,
-          note: note.isEmpty ? '${widget.account.name} Principal' : '$note (Principal)',
+          note: note.isEmpty ? '${widget.account.name} · EMI #$_emiNumber Principal' : '$note (Principal)',
           createdAt: now,
         ));
       }
@@ -1219,7 +1402,7 @@ class _LogLoanEmiSheetState extends State<_LogLoanEmiSheet> {
             accountId: bankId,
             toAccountId: intAccId,
             date: _date,
-            note: note.isEmpty ? '${widget.account.name} Interest' : '$note (Interest)',
+            note: note.isEmpty ? '${widget.account.name} · EMI #$_emiNumber Interest' : '$note (Interest)',
             createdAt: now,
           ));
         } else {
@@ -1231,7 +1414,7 @@ class _LogLoanEmiSheetState extends State<_LogLoanEmiSheet> {
             categoryId: _catId,
             subcategory: _sub,
             date: _date,
-            note: note.isEmpty ? '${widget.account.name} Interest' : '$note (Interest)',
+            note: note.isEmpty ? '${widget.account.name} · EMI #$_emiNumber Interest' : '$note (Interest)',
             createdAt: now,
           ));
         }
@@ -1261,7 +1444,20 @@ class _LogLoanEmiSheetState extends State<_LogLoanEmiSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('LOG LOAN EMI · ${widget.account.name.toUpperCase()}', style: microLabel(p.accent)),
+            Row(
+              children: [
+                Text('LOG LOAN EMI · ${widget.account.name.toUpperCase()}', style: microLabel(p.accent)),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                  decoration: BoxDecoration(
+                    color: p.accent.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text('EMI #$_emiNumber', style: TextStyle(color: p.accent, fontSize: 10.6, fontWeight: FontWeight.w800)),
+                ),
+              ],
+            ),
             const SizedBox(height: 10),
             SlidingSegmentedPill<bool>(
               values: const [true, false],
@@ -2052,6 +2248,648 @@ class _LoanScheduleSheetState extends State<_LoanScheduleSheet> {
                           );
                         },
                       ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Logs a new loan tranche disbursement (Transfer `Loan -> Bank/Builder` or direct Expense on Loan).
+/// Automatically updates Disbursed Amount, Remaining Sanctioned, Balance Owed, and Interest/Payoff projections.
+Future<void> showLoanDisbursementSheet(
+  BuildContext context, {
+  required AppController ctrl,
+  required Account account,
+  required LoanMeta meta,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => _LoanDisbursementSheet(ctrl: ctrl, account: account, meta: meta),
+  );
+}
+
+class _LoanDisbursementSheet extends StatefulWidget {
+  const _LoanDisbursementSheet({required this.ctrl, required this.account, required this.meta});
+  final AppController ctrl;
+  final Account account;
+  final LoanMeta meta;
+
+  @override
+  State<_LoanDisbursementSheet> createState() => _LoanDisbursementSheetState();
+}
+
+class _LoanDisbursementSheetState extends State<_LoanDisbursementSheet> {
+  final _amtCtrl = TextEditingController();
+  late final TextEditingController _noteCtrl;
+  DateTime _date = DateTime.now();
+  String? _targetAccId;
+  bool _directToBuilder = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _targetAccId = widget.meta.disbursementAccountId ??
+        widget.meta.defaultPayAccountId ??
+        widget.ctrl.activeAccounts.where((a) => a.group == AccountGroup.bank).firstOrNull?.id;
+    _noteCtrl = TextEditingController(text: '${widget.account.name} Disbursement');
+  }
+
+  @override
+  void dispose() {
+    _amtCtrl.dispose();
+    _noteCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final amt = double.tryParse(_amtCtrl.text.trim()) ?? 0;
+    if (amt <= 0) return;
+    if (!_directToBuilder && (_targetAccId == null || _targetAccId == widget.account.id)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Select a destination account or toggle "Direct to builder"')),
+      );
+      return;
+    }
+    final note = _noteCtrl.text.trim().isEmpty
+        ? '${widget.account.name} Disbursement'
+        : _noteCtrl.text.trim();
+    if (_directToBuilder) {
+      await widget.ctrl.addTransaction(Txn(
+        id: generateId('tx'),
+        type: TxnType.expense,
+        amount: amt,
+        accountId: widget.account.id,
+        date: _date,
+        note: note,
+        tag: 'disbursement',
+        createdAt: DateTime.now(),
+      ));
+    } else {
+      await widget.ctrl.addTransaction(Txn(
+        id: generateId('tx'),
+        type: TxnType.transfer,
+        amount: amt,
+        accountId: widget.account.id,
+        toAccountId: _targetAccId!,
+        date: _date,
+        note: note,
+        tag: 'disbursement',
+        createdAt: DateTime.now(),
+      ));
+    }
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.p;
+    final ctrl = widget.ctrl;
+    final sum = LoanEngine.summary(
+      meta: widget.meta,
+      account: widget.account,
+      accountTxns: ctrl.transactionsForAccount(widget.account.id),
+    );
+    final amt = double.tryParse(_amtCtrl.text.trim()) ?? 0;
+    final targetAcc = _targetAccId != null ? ctrl.accountMap[_targetAccId!] : null;
+    final newBal = (widget.account.balance > 0 ? widget.account.balance : 0.0) + amt;
+    final newDisb = sum.totalDisbursed + amt;
+    final remAfter = sum.sanctionedAmount > 0 ? (sum.sanctionedAmount - newDisb) : 0.0;
+    final newMonthlyInt = LoanEngine.estimateMonthlyInterest(
+      meta: widget.meta,
+      outstandingBalance: newBal,
+      asOf: _date,
+    );
+
+    return Container(
+      decoration: BoxDecoration(
+        color: p.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      padding: EdgeInsets.fromLTRB(20, 14, 20, MediaQuery.of(context).viewInsets.bottom + 24),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('RECORD DISBURSEMENT · ${widget.account.name.toUpperCase()}', style: microLabel(p.warning)),
+            const SizedBox(height: 6),
+            Text(
+              sum.sanctionedAmount > 0
+                  ? 'Disbursed ${ctrl.fmt(sum.totalDisbursed)} of ${ctrl.fmt(sum.sanctionedAmount)} (${ctrl.fmt(sum.remainingToDisburse)} remaining).'
+                  : 'Increases Loan balance owed and updates all interest & payoff projections.',
+              style: TextStyle(color: p.textSecondary, fontSize: 11.8),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _amtCtrl,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              onChanged: (_) => setState(() {}),
+              style: TextStyle(color: p.textPrimary, fontSize: 17, fontWeight: FontWeight.w800),
+              decoration: InputDecoration(
+                labelText: 'Disbursed amount',
+                filled: true,
+                fillColor: p.surfaceElevated,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(13)),
+              ),
+            ),
+            if (amt > 0) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(
+                  color: p.warning.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: p.warning.withValues(alpha: 0.4)),
+                ),
+                child: Text(
+                  'New Loan Bal: ${ctrl.fmt(newBal)}'
+                  '${sum.sanctionedAmount > 0 ? ' · Undisbursed: ${ctrl.fmt(remAfter < 0 ? 0 : remAfter)}' : ''}'
+                  '${newMonthlyInt > 0 ? '\nEst. Monthly Interest: ${ctrl.fmt(newMonthlyInt)}' : ''}',
+                  style: TextStyle(color: p.textPrimary, fontSize: 11.4, fontWeight: FontWeight.w700, height: 1.35),
+                ),
+              ),
+            ],
+            const SizedBox(height: 6),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text('Paid directly to builder / seller', style: TextStyle(color: p.textPrimary, fontSize: 13, fontWeight: FontWeight.w600)),
+              subtitle: Text('Increases Loan balance without crediting any bank account', style: TextStyle(color: p.textTertiary, fontSize: 10.6)),
+              value: _directToBuilder,
+              activeThumbColor: p.warning,
+              onChanged: (v) => setState(() => _directToBuilder = v),
+            ),
+            if (!_directToBuilder)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.account_balance_rounded, color: p.warning, size: 19),
+                title: Text('Credit To Account', style: TextStyle(color: p.textTertiary, fontSize: 11)),
+                subtitle: Text(targetAcc?.name ?? 'Tap to select', style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700)),
+                trailing: Icon(Icons.chevron_right_rounded, color: p.textTertiary),
+                onTap: () async {
+                  final id = await showAccountPickerSheet(
+                    context,
+                    ctrl: ctrl,
+                    selectedAccountId: _targetAccId,
+                    title: 'DISBURSE TO ACCOUNT',
+                  );
+                  if (id != null && id != widget.account.id) setState(() => _targetAccId = id);
+                },
+              ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.calendar_today_rounded, color: p.warning, size: 18),
+              title: Text('Disbursement Date', style: TextStyle(color: p.textTertiary, fontSize: 11)),
+              subtitle: Text(_kLoanDateFmt.format(_date), style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700)),
+              onTap: () async {
+                final d = await showDatePicker(context: context, initialDate: _date, firstDate: DateTime(2005), lastDate: DateTime(2040));
+                if (d != null) setState(() => _date = d);
+              },
+            ),
+            TextField(
+              controller: _noteCtrl,
+              textCapitalization: TextCapitalization.sentences,
+              style: TextStyle(color: p.textPrimary),
+              decoration: InputDecoration(
+                labelText: 'Note',
+                filled: true,
+                fillColor: p.surfaceElevated,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(13)),
+              ),
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: p.warning,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+                onPressed: amt <= 0 ? null : _submit,
+                child: Text(
+                  'Record Disbursement${amt > 0 ? ' (${ctrl.fmt(amt)})' : ''}',
+                  style: const TextStyle(color: Color(0xFF0A0F14), fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Logs an extra part-prepayment toward principal (Transfer `Bank -> Loan`, tagged `prepayment`).
+/// Shows instant Interest Saved, Months Saved & New Payoff Date preview.
+Future<void> showLoanPrepaymentSheet(
+  BuildContext context, {
+  required AppController ctrl,
+  required Account account,
+  required LoanMeta meta,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => _LoanPrepaymentSheet(ctrl: ctrl, account: account, meta: meta),
+  );
+}
+
+class _LoanPrepaymentSheet extends StatefulWidget {
+  const _LoanPrepaymentSheet({required this.ctrl, required this.account, required this.meta});
+  final AppController ctrl;
+  final Account account;
+  final LoanMeta meta;
+
+  @override
+  State<_LoanPrepaymentSheet> createState() => _LoanPrepaymentSheetState();
+}
+
+class _LoanPrepaymentSheetState extends State<_LoanPrepaymentSheet> {
+  final _amtCtrl = TextEditingController();
+  final _feeCtrl = TextEditingController();
+  final _newEmiCtrl = TextEditingController();
+  late final TextEditingController _noteCtrl;
+  DateTime _date = DateTime.now();
+  String? _bankId;
+  bool _updateEmi = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _bankId = widget.meta.defaultPayAccountId ??
+        widget.ctrl.activeAccounts.where((a) => a.group == AccountGroup.bank).firstOrNull?.id;
+    _noteCtrl = TextEditingController(text: '${widget.account.name} Prepayment');
+  }
+
+  @override
+  void dispose() {
+    _amtCtrl.dispose();
+    _feeCtrl.dispose();
+    _newEmiCtrl.dispose();
+    _noteCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final amt = double.tryParse(_amtCtrl.text.trim()) ?? 0;
+    final fee = double.tryParse(_feeCtrl.text.trim()) ?? 0;
+    final bankId = _bankId;
+    if (amt <= 0 || bankId == null || bankId == widget.account.id) return;
+    final note = _noteCtrl.text.trim().isEmpty
+        ? '${widget.account.name} Prepayment'
+        : _noteCtrl.text.trim();
+    await widget.ctrl.addTransaction(Txn(
+      id: generateId('tx'),
+      type: TxnType.transfer,
+      amount: amt,
+      fee: fee > 0 ? fee : 0,
+      accountId: bankId,
+      toAccountId: widget.account.id,
+      date: _date,
+      note: note,
+      tag: 'prepayment',
+      createdAt: DateTime.now(),
+    ));
+    if (_updateEmi) {
+      final nextEmi = double.tryParse(_newEmiCtrl.text.trim()) ?? 0;
+      if (nextEmi > 0) {
+        await widget.ctrl.saveLoanMeta(widget.meta.copyWith(emiAmount: nextEmi));
+      }
+    }
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.p;
+    final ctrl = widget.ctrl;
+    final bankAcc = _bankId != null ? ctrl.accountMap[_bankId!] : null;
+    final bal = widget.account.balance > 0 ? widget.account.balance : 0.0;
+    final amt = (double.tryParse(_amtCtrl.text.trim()) ?? 0).clamp(0.0, bal);
+    final cmp = amt > 0
+        ? LoanEngine.comparePrepayment(meta: widget.meta, outstandingBalance: bal, lumpSumPrepay: amt)
+        : null;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: p.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      padding: EdgeInsets.fromLTRB(20, 14, 20, MediaQuery.of(context).viewInsets.bottom + 24),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('LOAN PREPAYMENT · ${widget.account.name.toUpperCase()}', style: microLabel(p.income)),
+            const SizedBox(height: 6),
+            Text(
+              'Goes 100% toward principal (tagged #prepayment). Does not falsely mark this month\'s regular EMI as paid.',
+              style: TextStyle(color: p.textSecondary, fontSize: 11.4),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: TextField(
+                    controller: _amtCtrl,
+                    autofocus: true,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    onChanged: (_) => setState(() {}),
+                    style: TextStyle(color: p.textPrimary, fontSize: 16, fontWeight: FontWeight.w800),
+                    decoration: InputDecoration(
+                      labelText: 'Prepayment amount',
+                      filled: true,
+                      fillColor: p.surfaceElevated,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(13)),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _feeCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    style: TextStyle(color: p.textPrimary, fontSize: 13.5),
+                    decoration: InputDecoration(
+                      labelText: 'Fee (opt.)',
+                      filled: true,
+                      fillColor: p.surfaceElevated,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(13)),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (amt > 0) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(
+                  color: p.income.withValues(alpha: 0.13),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: p.income.withValues(alpha: 0.38)),
+                ),
+                child: Text(
+                  cmp != null && cmp.valid
+                      ? 'New Bal: ${ctrl.fmt((bal - amt).clamp(0, double.infinity))} · Saves ${ctrl.fmt(cmp.interestSaved)} interest & ${cmp.monthsSaved} months'
+                          '${cmp.newPayoffDate != null ? '\nNew Est. Payoff: ${_kLoanMonthYrFmt.format(cmp.newPayoffDate!)}' : ''}'
+                      : 'New Loan Balance: ${ctrl.fmt((bal - amt).clamp(0, double.infinity))}',
+                  style: TextStyle(color: p.income, fontSize: 11.4, fontWeight: FontWeight.w800, height: 1.35),
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.account_balance_rounded, color: p.income, size: 19),
+              title: Text('Pay From Bank Account', style: TextStyle(color: p.textTertiary, fontSize: 11)),
+              subtitle: Text(bankAcc?.name ?? 'Tap to select', style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700)),
+              trailing: Icon(Icons.chevron_right_rounded, color: p.textTertiary),
+              onTap: () async {
+                final id = await showAccountPickerSheet(context, ctrl: ctrl, selectedAccountId: _bankId, title: 'PREPAY FROM ACCOUNT');
+                if (id != null && id != widget.account.id) setState(() => _bankId = id);
+              },
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.calendar_today_rounded, color: p.income, size: 18),
+              title: Text('Prepayment Date', style: TextStyle(color: p.textTertiary, fontSize: 11)),
+              subtitle: Text(_kLoanDateFmt.format(_date), style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700)),
+              onTap: () async {
+                final d = await showDatePicker(context: context, initialDate: _date, firstDate: DateTime(2005), lastDate: DateTime(2040));
+                if (d != null) setState(() => _date = d);
+              },
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text('Also update Monthly EMI', style: TextStyle(color: p.textPrimary, fontSize: 12.8, fontWeight: FontWeight.w600)),
+              subtitle: Text('Keep off to reduce tenure instead of EMI', style: TextStyle(color: p.textTertiary, fontSize: 10.6)),
+              value: _updateEmi,
+              activeThumbColor: p.income,
+              onChanged: (v) => setState(() => _updateEmi = v),
+            ),
+            if (_updateEmi) ...[
+              TextField(
+                controller: _newEmiCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                style: TextStyle(color: p.textPrimary),
+                decoration: InputDecoration(
+                  labelText: 'New Monthly EMI',
+                  filled: true,
+                  fillColor: p.surfaceElevated,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(13)),
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+            TextField(
+              controller: _noteCtrl,
+              textCapitalization: TextCapitalization.sentences,
+              style: TextStyle(color: p.textPrimary),
+              decoration: InputDecoration(
+                labelText: 'Note',
+                filled: true,
+                fillColor: p.surfaceElevated,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(13)),
+              ),
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: p.income,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+                onPressed: amt <= 0 ? null : _submit,
+                child: Text(
+                  'Record Prepayment${amt > 0 ? ' (${ctrl.fmt(amt)})' : ''}',
+                  style: const TextStyle(color: Color(0xFF0A0F14), fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Quick RBI Repo / floating interest rate change sheet with instant monthly-interest & payoff impact preview.
+Future<void> showLoanRateChangeSheet(
+  BuildContext context, {
+  required AppController ctrl,
+  required Account account,
+  required LoanMeta meta,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => _LoanRateChangeSheet(ctrl: ctrl, account: account, meta: meta),
+  );
+}
+
+class _LoanRateChangeSheet extends StatefulWidget {
+  const _LoanRateChangeSheet({required this.ctrl, required this.account, required this.meta});
+  final AppController ctrl;
+  final Account account;
+  final LoanMeta meta;
+
+  @override
+  State<_LoanRateChangeSheet> createState() => _LoanRateChangeSheetState();
+}
+
+class _LoanRateChangeSheetState extends State<_LoanRateChangeSheet> {
+  late final TextEditingController _rateCtrl;
+  final _noteCtrl = TextEditingController(text: 'RBI repo rate change');
+  DateTime _effectiveDate = DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    final curr = LoanEngine.activeRateOn(widget.meta, _effectiveDate);
+    _rateCtrl = TextEditingController(text: curr > 0 ? curr.toStringAsFixed(2) : '');
+  }
+
+  @override
+  void dispose() {
+    _rateCtrl.dispose();
+    _noteCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.p;
+    final ctrl = widget.ctrl;
+    final oldRate = LoanEngine.activeRateOn(widget.meta, DateTime.now());
+    final newRate = double.tryParse(_rateCtrl.text.trim());
+    final bal = widget.account.balance > 0 ? widget.account.balance : 0.0;
+    final oldInt = LoanEngine.estimateMonthlyInterest(meta: widget.meta, outstandingBalance: bal, asOf: DateTime.now());
+    LoanMeta? previewMeta;
+    if (newRate != null && newRate >= 0) {
+      previewMeta = widget.meta.copyWith(
+        rateHistory: [
+          ...widget.meta.rateHistory,
+          LoanRateChange(effectiveDate: _effectiveDate, annualRatePct: newRate),
+        ],
+      );
+    }
+    final newInt = previewMeta != null
+        ? LoanEngine.estimateMonthlyInterest(meta: previewMeta, outstandingBalance: bal, asOf: _effectiveDate)
+        : oldInt;
+    final oldProj = LoanEngine.projectPayoff(meta: widget.meta, outstandingBalance: bal);
+    final newProj = previewMeta != null
+        ? LoanEngine.projectPayoff(meta: previewMeta, outstandingBalance: bal)
+        : oldProj;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: p.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      padding: EdgeInsets.fromLTRB(20, 14, 20, MediaQuery.of(context).viewInsets.bottom + 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('UPDATE INTEREST RATE · ${widget.account.name.toUpperCase()}', style: microLabel(p.accent)),
+          const SizedBox(height: 6),
+          Text(
+            'Current rate: ${oldRate.toStringAsFixed(2)}% p.a. Past transactions remain untouched; future EMIs & schedules update immediately.',
+            style: TextStyle(color: p.textSecondary, fontSize: 11.6),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _rateCtrl,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (_) => setState(() {}),
+            style: TextStyle(color: p.textPrimary, fontSize: 17, fontWeight: FontWeight.w800),
+            decoration: InputDecoration(
+              labelText: 'New annual rate (% p.a.)',
+              filled: true,
+              fillColor: p.surfaceElevated,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(13)),
+            ),
+          ),
+          if (newRate != null && newRate >= 0) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(11),
+              decoration: BoxDecoration(
+                color: p.accent.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: p.accent.withValues(alpha: 0.35)),
+              ),
+              child: Text(
+                'Monthly Interest: ${ctrl.fmt(oldInt)} → ${ctrl.fmt(newInt)}'
+                '\nPayoff: ${oldProj.isNeverPayingOff ? 'EMI low' : '${oldProj.monthsRemaining}m'} → ${newProj.isNeverPayingOff ? 'EMI too low!' : '${newProj.monthsRemaining}m'}${newProj.payoffDate != null ? ' (${_kLoanMonthYrFmt.format(newProj.payoffDate!)})' : ''}',
+                style: TextStyle(color: p.textPrimary, fontSize: 11.4, fontWeight: FontWeight.w700, height: 1.4),
+              ),
+            ),
+          ],
+          const SizedBox(height: 8),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.calendar_today_rounded, color: p.accent, size: 18),
+            title: Text('Effective From', style: TextStyle(color: p.textTertiary, fontSize: 11)),
+            subtitle: Text(_kLoanDateFmt.format(_effectiveDate), style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700)),
+            onTap: () async {
+              final d = await showDatePicker(context: context, initialDate: _effectiveDate, firstDate: DateTime(1995), lastDate: DateTime(2040));
+              if (d != null) setState(() => _effectiveDate = d);
+            },
+          ),
+          TextField(
+            controller: _noteCtrl,
+            textCapitalization: TextCapitalization.sentences,
+            style: TextStyle(color: p.textPrimary),
+            decoration: InputDecoration(
+              labelText: 'Note (e.g. RBI Repo cut/hike)',
+              filled: true,
+              fillColor: p.surfaceElevated,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(13)),
+            ),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: p.accent,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+              onPressed: (newRate == null || newRate < 0)
+                  ? null
+                  : () async {
+                      final updated = List<LoanRateChange>.from(widget.meta.rateHistory)
+                        ..add(LoanRateChange(
+                          effectiveDate: _effectiveDate,
+                          annualRatePct: newRate,
+                          note: _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
+                        ))
+                        ..sort((a, b) => a.effectiveDate.compareTo(b.effectiveDate));
+                      await widget.ctrl.saveLoanMeta(widget.meta.copyWith(rateHistory: updated));
+                      if (context.mounted) Navigator.pop(context);
+                    },
+              child: const Text('Apply New Interest Rate', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+            ),
           ),
         ],
       ),

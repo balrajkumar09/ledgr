@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/investment_models.dart';
 import '../models/loan_models.dart';
 import '../models/models.dart';
 import '../models/purchase_emi_models.dart';
@@ -71,6 +72,10 @@ class AppController extends ChangeNotifier {
 
   // Optional sidecar plans for Purchase EMIs on cards/accounts (with linked txn IDs)
   List<PurchaseEmiPlan> purchaseEmiPlans = [];
+
+  // Optional sidecar metadata & synced SIP plans for Investments accounts
+  Map<String, InvestmentMeta> investmentMetaMap = {};
+  List<InvestmentSipPlan> investmentSipPlans = [];
 
   // Remembered last-used AddTx defaults & Copy dialog selection
   TxnType lastTxType = TxnType.expense;
@@ -234,6 +239,32 @@ class AppController extends ChangeNotifier {
             .toList();
       } catch (_) {
         purchaseEmiPlans = [];
+      }
+    }
+
+    final invMetaRaw = p.getString('investment_meta_map');
+    if (invMetaRaw != null && invMetaRaw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(invMetaRaw) as Map<String, dynamic>;
+        investmentMetaMap = decoded.map((k, v) => MapEntry(
+              k,
+              InvestmentMeta.fromJson(Map<String, dynamic>.from(v as Map)),
+            ));
+      } catch (_) {
+        investmentMetaMap = {};
+      }
+    }
+
+    final invSipRaw = p.getString('investment_sip_plans');
+    if (invSipRaw != null && invSipRaw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(invSipRaw) as List<dynamic>;
+        investmentSipPlans = decoded
+            .whereType<Map>()
+            .map((m) => InvestmentSipPlan.fromJson(Map<String, dynamic>.from(m)))
+            .toList();
+      } catch (_) {
+        investmentSipPlans = [];
       }
     }
 
@@ -1343,6 +1374,220 @@ class AppController extends ChangeNotifier {
     await reloadAll();
   }
 
+  /// Consolidated ongoing Purchase EMIs across ALL active accounts/cards (for Home banner).
+  List<({Account account, PurchaseEmiPlan plan, PurchaseEmiBreakdown breakdown, PurchaseEmiStatus status})>
+      allOngoingPurchaseEmis({DateTime? nowOverride}) {
+    final out = <({Account account, PurchaseEmiPlan plan, PurchaseEmiBreakdown breakdown, PurchaseEmiStatus status})>[];
+    final activeIds = {for (final a in activeAccounts) a.id: a};
+    for (final plan in purchaseEmiPlans) {
+      final acc = activeIds[plan.accountId];
+      if (acc == null) continue;
+      final bd = PurchaseEmiEngine.calculate(
+        principal: plan.principalAmount,
+        annualRatePct: plan.annualRatePct,
+        tenureMonths: plan.tenureMonths,
+        firstEmiDate: plan.firstEmiDate,
+        processingFee: plan.processingFee,
+        gstRatePct: plan.gstRatePct,
+        overrideMonthlyEmi: plan.monthlyEmi > 0 ? plan.monthlyEmi : null,
+      );
+      final st = PurchaseEmiEngine.statusFor(
+        plan: plan,
+        breakdownOverride: bd,
+        nowOverride: nowOverride,
+      );
+      if (!st.isCompleted) {
+        out.add((account: acc, plan: plan, breakdown: bd, status: st));
+      }
+    }
+    out.sort((a, b) {
+      final da = a.status.nextEmiDate ?? DateTime(2100);
+      final db = b.status.nextEmiDate ?? DateTime(2100);
+      return da.compareTo(db);
+    });
+    return out;
+  }
+
+  // ---- INVESTMENTS & SYNCED SIP PLANS ----
+  /// True for built-in `AccountGroup.investment` AND any existing custom group named "Investment"/"Investments".
+  bool isInvestmentAccount(Account a) {
+    if (a.customGroupKey == null && a.group == AccountGroup.investment) return true;
+    if (a.customGroupKey != null) {
+      final gName = groupLabel(a.groupKey).trim().toLowerCase();
+      return gName == 'investment' || gName == 'investments';
+    }
+    return false;
+  }
+
+  InvestmentMeta? investmentMetaFor(String accountId) => investmentMetaMap[accountId];
+
+  Future<void> _persistInvestmentMeta() async {
+    await _prefs?.setString(
+      'investment_meta_map',
+      jsonEncode(investmentMetaMap.map((k, v) => MapEntry(k, v.toJson()))),
+    );
+  }
+
+  Future<void> _persistInvestmentSips() async {
+    await _prefs?.setString(
+      'investment_sip_plans',
+      jsonEncode(investmentSipPlans.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  Future<void> saveInvestmentMeta(InvestmentMeta meta) async {
+    investmentMetaMap[meta.accountId] = meta;
+    await _persistInvestmentMeta();
+    notifyListeners();
+  }
+
+  List<InvestmentSipPlan> sipsForAccount(String accountId) =>
+      investmentSipPlans.where((s) => s.accountId == accountId).toList()
+        ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+
+  InvestmentSipPlan? sipForRecurringRule(String ruleId) {
+    for (final s in investmentSipPlans) {
+      if (s.recurringRuleId == ruleId) return s;
+    }
+    return null;
+  }
+
+  /// Existing transfer recurring rules targeting [accountId] that are not yet linked to any SIP.
+  List<RecurringRule> unlinkedRecurringRulesForAccount(String accountId) {
+    final linkedRuleIds = {for (final s in investmentSipPlans) s.recurringRuleId};
+    return recurringRules
+        .where((r) =>
+            r.type == TxnType.transfer &&
+            r.toAccountId == accountId &&
+            !linkedRuleIds.contains(r.id))
+        .toList();
+  }
+
+  /// Creates or updates an SIP plan synced 1:1 with its underlying [RecurringRule].
+  /// Registers `#sip` in `managedTags` automatically.
+  Future<void> saveSipPlanAndRule({
+    required InvestmentSipPlan plan,
+    required RecurringRule rule,
+  }) async {
+    if (!managedTags.any((t) => t.toLowerCase() == 'sip')) {
+      managedTags.add('sip');
+      managedTags.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+      await _persistManagedTags();
+    }
+    await _db.upsertRecurringRule(rule);
+    final idx = investmentSipPlans.indexWhere((s) => s.id == plan.id);
+    if (idx >= 0) {
+      investmentSipPlans[idx] = plan;
+    } else {
+      investmentSipPlans.add(plan);
+    }
+    await _persistInvestmentSips();
+    await reloadAll();
+  }
+
+  /// Links an existing recurring rule to a new SIP inside an Investments account.
+  Future<void> linkExistingRecurringToSip({
+    required String accountId,
+    required RecurringRule rule,
+    String? titleOverride,
+    List<String> historicalTxnIds = const [],
+    String? note,
+  }) async {
+    if (!managedTags.any((t) => t.toLowerCase() == 'sip')) {
+      managedTags.add('sip');
+      managedTags.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+      await _persistManagedTags();
+    }
+    // Remove any duplicate link pointing to the same rule.
+    investmentSipPlans.removeWhere((s) => s.recurringRuleId == rule.id);
+    investmentSipPlans.add(InvestmentSipPlan(
+      id: generateId('sip'),
+      accountId: accountId,
+      title: (titleOverride != null && titleOverride.trim().isNotEmpty)
+          ? titleOverride.trim()
+          : rule.title,
+      recurringRuleId: rule.id,
+      linkedHistoricalTxnIds: List<String>.from(historicalTxnIds),
+      note: note,
+      createdAt: DateTime.now(),
+    ));
+    await _persistInvestmentSips();
+    notifyListeners();
+  }
+
+  /// Updates historical transactions attached to [sipId] and ensures `#sip` tag is added to newly linked ones.
+  Future<void> updateSipHistoricalTxns(String sipId, List<String> txnIds) async {
+    final idx = investmentSipPlans.indexWhere((s) => s.id == sipId);
+    if (idx < 0) return;
+    final cleanIds = txnIds.toSet().toList();
+    investmentSipPlans[idx] = investmentSipPlans[idx].copyWith(linkedHistoricalTxnIds: cleanIds);
+    await _persistInvestmentSips();
+
+    // Tag newly linked historical txns with #sip so tag filters find them seamlessly.
+    final tagUpdates = <String, String>{};
+    for (final tx in transactions) {
+      if (!cleanIds.contains(tx.id)) continue;
+      final existingTags = parseTags(tx.tag);
+      if (!existingTags.any((t) => t.toLowerCase() == 'sip')) {
+        tagUpdates[tx.id] = joinTags([...existingTags, 'sip']);
+      }
+    }
+    if (tagUpdates.isNotEmpty) {
+      if (!managedTags.any((t) => t.toLowerCase() == 'sip')) {
+        managedTags.add('sip');
+        managedTags.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+        await _persistManagedTags();
+      }
+      await _db.updateTransactionTagsBatch(tagUpdates);
+      await reloadAll();
+      return;
+    }
+    notifyListeners();
+  }
+
+  /// Removes an SIP plan and optionally deletes its linked recurring rule.
+  Future<void> deleteSipPlan(String sipId, {required bool deleteRecurring}) async {
+    final idx = investmentSipPlans.indexWhere((s) => s.id == sipId);
+    if (idx < 0) return;
+    final sip = investmentSipPlans.removeAt(idx);
+    await _persistInvestmentSips();
+    if (deleteRecurring && sip.recurringRuleId.isNotEmpty) {
+      await _db.deleteRecurringRule(sip.recurringRuleId);
+      await reloadAll();
+      return;
+    }
+    notifyListeners();
+  }
+
+  /// Live computed metrics for an SIP (combining auto-logged rule instances + linked historical txns).
+  ({
+    RecurringRule? rule,
+    int count,
+    double totalAmount,
+    DateTime? lastDate,
+    List<Txn> linkedTxns,
+  }) sipMetrics(InvestmentSipPlan sip) {
+    final rule = recurringRules.where((r) => r.id == sip.recurringRuleId).firstOrNull;
+    final histSet = sip.linkedHistoricalTxnIds.toSet();
+    final matched = transactions
+        .where((t) =>
+            (sip.recurringRuleId.isNotEmpty && t.recurringRuleId == sip.recurringRuleId) ||
+            histSet.contains(t.id))
+        .toList()
+      ..sort((a, b) => b.date.compareTo(a.date));
+    double total = 0;
+    for (final t in matched) {
+      total += t.amount;
+    }
+    return (
+      rule: rule,
+      count: matched.length,
+      totalAmount: total,
+      lastDate: matched.isNotEmpty ? matched.first.date : null,
+      linkedTxns: matched,
+    );
+  }
+
   /// Top N largest transactions for a given period and type (sorted descending by amount).
   List<Txn> topTransactionsForRange({
     required DateTime start,
@@ -2302,6 +2547,12 @@ class AppController extends ChangeNotifier {
 
   Future<void> saveRecurringRule(RecurringRule r) async {
     await _db.upsertRecurringRule(r);
+    // Keep linked SIP plan title synced when edited from Repeat & Auto-Log screen.
+    final idx = investmentSipPlans.indexWhere((s) => s.recurringRuleId == r.id);
+    if (idx >= 0 && investmentSipPlans[idx].title != r.title) {
+      investmentSipPlans[idx] = investmentSipPlans[idx].copyWith(title: r.title);
+      await _persistInvestmentSips();
+    }
     await reloadAll();
   }
 
@@ -2325,6 +2576,7 @@ class AppController extends ChangeNotifier {
     int generated = 0;
     for (final rule in List<RecurringRule>.from(recurringRules)) {
       if (!rule.isActive) continue;
+      final isSip = sipForRecurringRule(rule.id) != null;
       var due = rule.nextDueDate;
       var updated = false;
       int safety = 0;
@@ -2341,6 +2593,7 @@ class AppController extends ChangeNotifier {
           subcategory: rule.subcategory,
           date: due,
           note: rule.note.isEmpty ? rule.title : rule.note,
+          tag: isSip ? 'sip' : '',
           isRecurringInstance: true,
           recurringRuleId: rule.id,
         );
@@ -2360,6 +2613,7 @@ class AppController extends ChangeNotifier {
 
   Future<void> triggerRecurringNow(RecurringRule rule) async {
     final now = DateTime.now();
+    final isSip = sipForRecurringRule(rule.id) != null;
     final tx = Txn(
       id: generateId('rec_tx'),
       type: rule.type,
@@ -2371,6 +2625,7 @@ class AppController extends ChangeNotifier {
       subcategory: rule.subcategory,
       date: now,
       note: rule.note.isEmpty ? rule.title : rule.note,
+      tag: isSip ? 'sip' : '',
       isRecurringInstance: true,
       recurringRuleId: rule.id,
     );
@@ -2499,6 +2754,8 @@ class AppController extends ChangeNotifier {
         'custom_currencies': jsonEncode(customCurrencies.map((c) => c.toJson()).toList()),
         'loan_meta_map': jsonEncode(loanMetaMap.map((k, v) => MapEntry(k, v.toJson()))),
         'purchase_emi_plans': jsonEncode(purchaseEmiPlans.map((e) => e.toJson()).toList()),
+        'investment_meta_map': jsonEncode(investmentMetaMap.map((k, v) => MapEntry(k, v.toJson()))),
+        'investment_sip_plans': jsonEncode(investmentSipPlans.map((e) => e.toJson()).toList()),
         'managed_tags': jsonEncode(managedTags),
         'fixed_category_ids': jsonEncode(fixedCategoryIds.toList()),
         'auto_mark_recurring_fixed': autoMarkRecurringFixed ? '1' : '0',
@@ -2672,6 +2929,26 @@ class AppController extends ChangeNotifier {
             .map((m) => PurchaseEmiPlan.fromJson(Map<String, dynamic>.from(m)))
             .toList();
         await _persistPurchaseEmiPlans();
+      } catch (_) {}
+    }
+    if (s.containsKey('investment_meta_map')) {
+      try {
+        final decoded = jsonDecode(s['investment_meta_map']!) as Map<String, dynamic>;
+        investmentMetaMap = decoded.map((k, v) => MapEntry(
+              k,
+              InvestmentMeta.fromJson(Map<String, dynamic>.from(v as Map)),
+            ));
+        await _persistInvestmentMeta();
+      } catch (_) {}
+    }
+    if (s.containsKey('investment_sip_plans')) {
+      try {
+        final decoded = jsonDecode(s['investment_sip_plans']!) as List<dynamic>;
+        investmentSipPlans = decoded
+            .whereType<Map>()
+            .map((m) => InvestmentSipPlan.fromJson(Map<String, dynamic>.from(m)))
+            .toList();
+        await _persistInvestmentSips();
       } catch (_) {}
     }
     if (s.containsKey('theme')) {

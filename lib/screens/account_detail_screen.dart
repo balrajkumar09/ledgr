@@ -11,6 +11,7 @@ import '../widgets/charts.dart';
 import '../widgets/confirm_delete.dart';
 import '../widgets/copy_date_dialog.dart';
 import '../widgets/expanded_bars_modal.dart';
+import '../widgets/investment_panel.dart';
 import '../widgets/loan_panel.dart';
 import '../widgets/motion.dart';
 import '../widgets/purchase_emi_panel.dart';
@@ -1049,6 +1050,12 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                     ],
                     if (account.group == AccountGroup.loan && account.customGroupKey == null)
                       LoanSummaryPanel(
+                        ctrl: ctrl,
+                        account: account,
+                        accountTxns: allTxns,
+                      ),
+                    if (ctrl.isInvestmentAccount(account))
+                      InvestmentSummaryPanel(
                         ctrl: ctrl,
                         account: account,
                         accountTxns: allTxns,

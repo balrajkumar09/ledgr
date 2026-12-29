@@ -406,17 +406,50 @@ class _AccountFormSheetState extends State<_AccountFormSheet> {
                   runSpacing: 8,
                   children: allGroupKeys.map((key) {
                     final active = _selectedGroupKey == key;
+                    final labelLower = widget.ctrl.groupLabel(key).trim().toLowerCase();
+                    final isCardType = key == AccountGroup.creditCard.name;
+                    final isLoanType = key == AccountGroup.loan.name;
+                    final isInvestType = key == AccountGroup.investment.name ||
+                        labelLower == 'investment' ||
+                        labelLower == 'investments';
+                    final Color? specialColor = isCardType
+                        ? const Color(0xFFF59E0B)
+                        : isLoanType
+                            ? const Color(0xFFFF5E73)
+                            : isInvestType
+                                ? const Color(0xFF10B981)
+                                : null;
+                    final IconData? specialIcon = isCardType
+                        ? Icons.credit_card_rounded
+                        : isLoanType
+                            ? Icons.account_balance_rounded
+                            : isInvestType
+                                ? Icons.trending_up_rounded
+                                : null;
+                    final tint = specialColor ?? p.accent;
                     return ChoiceChip(
+                      avatar: specialIcon != null
+                          ? Icon(specialIcon, size: 15, color: active ? tint : tint.withValues(alpha: 0.9))
+                          : null,
                       label: Text(widget.ctrl.groupShortLabel(key)),
                       selected: active,
-                      selectedColor: p.accent.withValues(alpha: 0.2),
-                      backgroundColor: p.surfaceElevated,
+                      selectedColor: tint.withValues(alpha: specialColor != null ? 0.28 : 0.2),
+                      backgroundColor: specialColor != null
+                          ? specialColor.withValues(alpha: p.isDark ? 0.14 : 0.10)
+                          : p.surfaceElevated,
                       labelStyle: TextStyle(
-                        color: active ? p.accent : p.textSecondary,
-                        fontWeight: FontWeight.w600,
+                        color: active
+                            ? (specialColor ?? p.accent)
+                            : (specialColor != null ? specialColor.withValues(alpha: 0.95) : p.textSecondary),
+                        fontWeight: (active || specialColor != null) ? FontWeight.w800 : FontWeight.w600,
                         fontSize: 12,
                       ),
-                      side: BorderSide(color: active ? p.accent : p.border),
+                      side: BorderSide(
+                        color: active
+                            ? tint
+                            : (specialColor != null ? specialColor.withValues(alpha: 0.48) : p.border),
+                        width: (active || specialColor != null) ? 1.25 : 1.0,
+                      ),
                       onSelected: (_) => setState(() {
                         _selectedGroupKey = key;
                         _iconName = widget.ctrl.groupDefaultIcon(key);

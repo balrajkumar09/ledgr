@@ -12,6 +12,7 @@ import '../widgets/expanded_bars_modal.dart';
 import '../widgets/filter_sheet.dart';
 import '../widgets/ledgr_glass.dart';
 import '../widgets/motion.dart';
+import '../widgets/purchase_emi_panel.dart';
 import '../widgets/tx_row.dart';
 import 'add_tx_sheet.dart';
 import 'budgets_sheet.dart';
@@ -1682,6 +1683,226 @@ class _UrgentLoanAlertsBannerState extends State<_UrgentLoanAlertsBanner> {
   }
 }
 
+class _OngoingPurchaseEmisBanner extends StatefulWidget {
+  const _OngoingPurchaseEmisBanner({required this.ctrl});
+  final AppController ctrl;
+
+  @override
+  State<_OngoingPurchaseEmisBanner> createState() => _OngoingPurchaseEmisBannerState();
+}
+
+class _OngoingPurchaseEmisBannerState extends State<_OngoingPurchaseEmisBanner> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.p;
+    final ctrl = widget.ctrl;
+    final emis = ctrl.allOngoingPurchaseEmis();
+    if (emis.isEmpty) return const SizedBox.shrink();
+
+    final accent = p.accent;
+    final totalGrand = emis.fold<double>(0, (s, e) => s + e.breakdown.grandTotal);
+    final totalLeft = emis.fold<double>(0, (s, e) => s + e.status.totalPayableLeft);
+    final totalPaid = (totalGrand - totalLeft).clamp(0.0, totalGrand);
+    final overallPct = totalGrand > 0 ? (totalPaid / totalGrand).clamp(0.0, 1.0) : 0.0;
+    final maxMonthsLeft = emis.fold<int>(0, (m, e) => e.status.monthsLeft > m ? e.status.monthsLeft : m);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              accent.withValues(alpha: p.isDark ? 0.17 : 0.10),
+              accent.withValues(alpha: p.isDark ? 0.06 : 0.03),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: accent.withValues(alpha: 0.42), width: 1.1),
+        ),
+        child: Column(
+          children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(18),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                if (emis.length == 1) {
+                  final e = emis.first;
+                  showPurchaseEmiDetailSheet(
+                    context,
+                    ctrl: ctrl,
+                    account: e.account,
+                    plan: e.plan,
+                    breakdown: e.breakdown,
+                    status: e.status,
+                  );
+                } else {
+                  setState(() => _expanded = !_expanded);
+                }
+              },
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(13, 11, 12, 11),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: Icon(Icons.credit_score_rounded, color: accent, size: 19),
+                        ),
+                        const SizedBox(width: 11),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                emis.length == 1
+                                    ? 'ONGOING EMI · ${emis.first.account.name.toUpperCase()}'
+                                    : 'ONGOING EMIS (${emis.length})',
+                                style: microLabel(accent, size: 8.6, spacing: 1.0),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 1.5),
+                              Text(
+                                emis.length == 1
+                                    ? '${emis.first.plan.title} · ${ctrl.fmt(totalLeft)} left'
+                                    : '${ctrl.fmt(totalLeft)} left across ${emis.length} EMIs',
+                                style: numericStyle(
+                                  color: p.textPrimary,
+                                  size: 13.8,
+                                  weight: FontWeight.w900,
+                                  letterSpacing: -0.2,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 1.5),
+                              Text(
+                                '${(overallPct * 100).toStringAsFixed(0)}% paid · up to ${maxMonthsLeft}m left',
+                                style: TextStyle(color: p.textSecondary, fontSize: 11.0, fontWeight: FontWeight.w600),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (emis.length > 1)
+                          AnimatedRotation(
+                            turns: _expanded ? 0.5 : 0.0,
+                            duration: const Duration(milliseconds: 200),
+                            child: Icon(Icons.keyboard_arrow_down_rounded, color: p.textSecondary, size: 22),
+                          )
+                        else
+                          Icon(Icons.chevron_right_rounded, color: p.textSecondary, size: 20),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: overallPct,
+                        minHeight: 5,
+                        backgroundColor: p.bg.withValues(alpha: 0.45),
+                        valueColor: AlwaysStoppedAnimation(accent),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (emis.length > 1)
+              AnimatedSize(
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                child: !_expanded
+                    ? const SizedBox(width: double.infinity, height: 0)
+                    : Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                        child: Column(
+                          children: [
+                            Divider(height: 1, color: accent.withValues(alpha: 0.25)),
+                            const SizedBox(height: 6),
+                            for (var i = 0; i < emis.length; i++) ...[
+                              Builder(builder: (_) {
+                                final e = emis[i];
+                                return InkWell(
+                                  borderRadius: BorderRadius.circular(10),
+                                  onTap: () => showPurchaseEmiDetailSheet(
+                                    context,
+                                    ctrl: ctrl,
+                                    account: e.account,
+                                    plan: e.plan,
+                                    breakdown: e.breakdown,
+                                    status: e.status,
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
+                                    child: Column(
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    e.plan.title,
+                                                    style: TextStyle(color: p.textPrimary, fontSize: 12.6, fontWeight: FontWeight.w800),
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                  ),
+                                                  Text(
+                                                    '${e.account.name} · ${e.status.monthsLeft}/${e.plan.tenureMonths} left'
+                                                    '${e.status.nextEmiDate != null ? ' · Next ${DateFormat('d MMM').format(e.status.nextEmiDate!)}' : ''}',
+                                                    style: TextStyle(color: p.textTertiary, fontSize: 10.2),
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Text(
+                                              ctrl.fmt(e.status.totalPayableLeft),
+                                              style: numericStyle(color: accent, size: 12.2, weight: FontWeight.w800),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 5),
+                                        ClipRRect(
+                                          borderRadius: BorderRadius.circular(3),
+                                          child: LinearProgressIndicator(
+                                            value: e.status.progressPct,
+                                            minHeight: 4,
+                                            backgroundColor: p.bg.withValues(alpha: 0.4),
+                                            valueColor: AlwaysStoppedAnimation(p.income),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              }),
+                              if (i != emis.length - 1) Divider(height: 1, color: p.border),
+                            ],
+                          ],
+                        ),
+                      ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _DailyListView extends StatelessWidget {
   const _DailyListView({
     required this.ctrl,
@@ -1729,6 +1950,7 @@ class _DailyListView extends StatelessWidget {
           _LowBalanceAlertsBanner(ctrl: ctrl),
           _UrgentCardAlertsBanner(ctrl: ctrl),
           _UrgentLoanAlertsBanner(ctrl: ctrl),
+          _OngoingPurchaseEmisBanner(ctrl: ctrl),
           const SizedBox(height: 48),
           Center(
             child: Padding(
@@ -1773,6 +1995,7 @@ class _DailyListView extends StatelessWidget {
                 _LowBalanceAlertsBanner(ctrl: ctrl),
                 _UrgentCardAlertsBanner(ctrl: ctrl),
                 _UrgentLoanAlertsBanner(ctrl: ctrl),
+                _OngoingPurchaseEmisBanner(ctrl: ctrl),
               ],
             ),
           );
