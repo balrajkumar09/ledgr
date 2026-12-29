@@ -742,11 +742,21 @@ class _LoanConfigSheetState extends State<_LoanConfigSheet> {
   void initState() {
     super.initState();
     final e = widget.existing;
-    _origCtrl = TextEditingController(
-      text: e != null && e.originalPrincipal > 0
-          ? e.originalPrincipal.toStringAsFixed(0)
-          : (widget.account.balance > 0 ? widget.account.balance.toStringAsFixed(0) : ''),
-    );
+    String initialOrigText;
+    if (e != null) {
+      initialOrigText = e.originalPrincipal > 0 ? e.originalPrincipal.toStringAsFixed(0) : '0';
+    } else {
+      final probeMeta = LoanMeta(accountId: widget.account.id, startDate: DateTime.now());
+      double existingDisb = 0;
+      for (final tx in widget.ctrl.transactionsForAccount(widget.account.id)) {
+        if (LoanEngine.isDisbursementTxn(tx, probeMeta, widget.account.id)) {
+          existingDisb += tx.amount;
+        }
+      }
+      final preLedgr = (widget.account.balance - existingDisb).clamp(0.0, double.infinity);
+      initialOrigText = preLedgr > 0 ? preLedgr.toStringAsFixed(0) : '0';
+    }
+    _origCtrl = TextEditingController(text: initialOrigText);
     _sanctionedCtrl = TextEditingController(
       text: e != null && e.sanctionedAmount > 0 ? e.sanctionedAmount.toStringAsFixed(0) : '',
     );
@@ -949,8 +959,15 @@ class _LoanConfigSheetState extends State<_LoanConfigSheet> {
                   children: [
                     Expanded(child: _field(p, _sanctionedCtrl, 'Sanctioned limit (opt.)', num: true)),
                     const SizedBox(width: 10),
-                    Expanded(child: _field(p, _origCtrl, 'Initial disbursed', num: true)),
+                    Expanded(child: _field(p, _origCtrl, 'Pre-Ledgr disbursed', num: true)),
                   ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 4, left: 2, right: 2),
+                  child: Text(
+                    'Keep "Pre-Ledgr disbursed" at 0 if you log every disbursement as a transaction (avoids double counting).',
+                    style: TextStyle(color: p.textTertiary, fontSize: 10.2),
+                  ),
                 ),
                 const SizedBox(height: 10),
                 Row(

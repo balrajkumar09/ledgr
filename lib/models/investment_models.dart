@@ -59,6 +59,10 @@ class InvestmentSipPlan {
     required this.recurringRuleId,
     this.linkedHistoricalTxnIds = const [],
     this.note,
+    this.isStopped = false,
+    this.stoppedAt,
+    this.stoppedAfterCount,
+    this.stoppedTotalAmount,
     required this.createdAt,
   });
 
@@ -68,6 +72,10 @@ class InvestmentSipPlan {
   final String recurringRuleId;
   final List<String> linkedHistoricalTxnIds;
   final String? note;
+  final bool isStopped;
+  final DateTime? stoppedAt;
+  final int? stoppedAfterCount;
+  final double? stoppedTotalAmount;
   final DateTime createdAt;
 
   InvestmentSipPlan copyWith({
@@ -75,17 +83,29 @@ class InvestmentSipPlan {
     String? accountId,
     String? title,
     String? recurringRuleId,
+    bool clearRecurringRuleId = false,
     List<String>? linkedHistoricalTxnIds,
     String? note,
+    bool? isStopped,
+    DateTime? stoppedAt,
+    bool clearStoppedAt = false,
+    int? stoppedAfterCount,
+    bool clearStoppedAfterCount = false,
+    double? stoppedTotalAmount,
+    bool clearStoppedTotalAmount = false,
     DateTime? createdAt,
   }) =>
       InvestmentSipPlan(
         id: id ?? this.id,
         accountId: accountId ?? this.accountId,
         title: title ?? this.title,
-        recurringRuleId: recurringRuleId ?? this.recurringRuleId,
+        recurringRuleId: clearRecurringRuleId ? '' : (recurringRuleId ?? this.recurringRuleId),
         linkedHistoricalTxnIds: linkedHistoricalTxnIds ?? this.linkedHistoricalTxnIds,
         note: note ?? this.note,
+        isStopped: isStopped ?? this.isStopped,
+        stoppedAt: clearStoppedAt ? null : (stoppedAt ?? this.stoppedAt),
+        stoppedAfterCount: clearStoppedAfterCount ? null : (stoppedAfterCount ?? this.stoppedAfterCount),
+        stoppedTotalAmount: clearStoppedTotalAmount ? null : (stoppedTotalAmount ?? this.stoppedTotalAmount),
         createdAt: createdAt ?? this.createdAt,
       );
 
@@ -96,6 +116,10 @@ class InvestmentSipPlan {
         'recurringRuleId': recurringRuleId,
         'linkedHistoricalTxnIds': linkedHistoricalTxnIds,
         if (note != null && note!.isNotEmpty) 'note': note,
+        if (isStopped) 'isStopped': true,
+        if (stoppedAt != null) 'stoppedAtMs': stoppedAt!.millisecondsSinceEpoch,
+        if (stoppedAfterCount != null) 'stoppedAfterCount': stoppedAfterCount,
+        if (stoppedTotalAmount != null) 'stoppedTotalAmount': stoppedTotalAmount,
         'createdAtMs': createdAt.millisecondsSinceEpoch,
       };
 
@@ -114,6 +138,12 @@ class InvestmentSipPlan {
       recurringRuleId: (m['recurringRuleId'] as String?) ?? '',
       linkedHistoricalTxnIds: ids,
       note: m['note'] as String?,
+      isStopped: (m['isStopped'] as bool?) ?? false,
+      stoppedAt: m['stoppedAtMs'] != null
+          ? DateTime.fromMillisecondsSinceEpoch((m['stoppedAtMs'] as num).toInt())
+          : null,
+      stoppedAfterCount: (m['stoppedAfterCount'] as num?)?.toInt(),
+      stoppedTotalAmount: (m['stoppedTotalAmount'] as num?)?.toDouble(),
       createdAt: DateTime.fromMillisecondsSinceEpoch(
         (m['createdAtMs'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,
       ),

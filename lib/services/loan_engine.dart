@@ -346,7 +346,6 @@ class LoanEngine {
   }) {
     final negWarn = account.balance < -0.01;
     final outstanding = math.max(0.0, account.balance);
-    final baseOrig = meta.originalPrincipal > 0 ? meta.originalPrincipal : outstanding;
 
     double disbursedFromTxns = 0;
     double totalPrepayments = 0;
@@ -380,7 +379,15 @@ class LoanEngine {
       }
     }
 
-    final totalDisbursed = math.max(outstanding, baseOrig + disbursedFromTxns);
+    // Disbursed = initial pre-Ledgr disbursed principal + all logged disbursement txns.
+    // Never add `outstanding` on top of `disbursedFromTxns` (prevents double counting!),
+    // and never shrink `totalDisbursed` when EMI/prepayments lower `outstanding`.
+    final double totalDisbursed;
+    if (meta.originalPrincipal > 0 || disbursedFromTxns > 0) {
+      totalDisbursed = meta.originalPrincipal + disbursedFromTxns;
+    } else {
+      totalDisbursed = outstanding;
+    }
     final sanctioned = meta.sanctionedAmount;
     final remainingToDisburse =
         sanctioned > 0 ? math.max(0.0, sanctioned - totalDisbursed) : 0.0;

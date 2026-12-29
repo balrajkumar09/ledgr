@@ -56,15 +56,36 @@ class _InvestmentSummaryPanelState extends State<InvestmentSummaryPanel> {
     }
 
     int activeSipCount = 0;
+    int stoppedSipCount = 0;
     int totalSipInstallments = 0;
     double totalSipInvested = 0;
     final evaluated = sips.map((sip) {
       final m = ctrl.sipMetrics(sip);
-      if (m.rule?.isActive ?? false) activeSipCount++;
-      totalSipInstallments += m.count;
-      totalSipInvested += m.totalAmount;
+      if (sip.isStopped) {
+        stoppedSipCount++;
+      } else if (m.rule?.isActive ?? false) {
+        activeSipCount++;
+      }
+      totalSipInstallments += sip.isStopped ? (sip.stoppedAfterCount ?? m.count) : m.count;
+      totalSipInvested += sip.isStopped ? (sip.stoppedTotalAmount ?? m.totalAmount) : m.totalAmount;
       return (sip: sip, metrics: m);
     }).toList();
+
+    final bannerAccent = activeSipCount > 0
+        ? _kInvestColor
+        : (stoppedSipCount > 0 ? p.textSecondary : p.warning);
+    final bannerTitle = () {
+      if (activeSipCount > 0 && stoppedSipCount > 0) {
+        return '$activeSipCount ACTIVE · $stoppedSipCount STOPPED SIP';
+      }
+      if (activeSipCount > 0) {
+        return '$activeSipCount ACTIVE ${activeSipCount == 1 ? 'SIP' : 'SIPS'} · #SIP';
+      }
+      if (stoppedSipCount > 0) {
+        return '$stoppedSipCount STOPPED ${stoppedSipCount == 1 ? 'SIP' : 'SIPS'} · HISTORY';
+      }
+      return '${evaluated.length} ${evaluated.length == 1 ? 'SIP' : 'SIPS'} (PAUSED)';
+    }();
 
     return Padding(
       padding: const EdgeInsets.only(top: 10),
@@ -141,14 +162,14 @@ class _InvestmentSummaryPanelState extends State<InvestmentSummaryPanel> {
             ],
           ),
 
-          // Collapsible Ongoing SIPs Banner (supports multiple SIPs!)
+          // Collapsible Ongoing & Stopped SIPs Banner (supports multiple SIPs!)
           if (evaluated.isNotEmpty) ...[
             const SizedBox(height: 8),
             Container(
               decoration: BoxDecoration(
                 color: p.surface,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: _kInvestColor.withValues(alpha: 0.42)),
+                border: Border.all(color: bannerAccent.withValues(alpha: 0.42)),
               ),
               child: Column(
                 children: [
@@ -166,10 +187,14 @@ class _InvestmentSummaryPanelState extends State<InvestmentSummaryPanel> {
                             width: 28,
                             height: 28,
                             decoration: BoxDecoration(
-                              color: _kInvestColor.withValues(alpha: 0.16),
+                              color: bannerAccent.withValues(alpha: 0.16),
                               borderRadius: BorderRadius.circular(9),
                             ),
-                            child: const Icon(Icons.autorenew_rounded, size: 16, color: _kInvestColor),
+                            child: Icon(
+                              activeSipCount > 0 ? Icons.autorenew_rounded : Icons.stop_circle_outlined,
+                              size: 16,
+                              color: bannerAccent,
+                            ),
                           ),
                           const SizedBox(width: 9),
                           Expanded(
@@ -177,10 +202,8 @@ class _InvestmentSummaryPanelState extends State<InvestmentSummaryPanel> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  activeSipCount > 0
-                                      ? '$activeSipCount ACTIVE ${activeSipCount == 1 ? 'SIP' : 'SIPS'} · #SIP'
-                                      : '${evaluated.length} ${evaluated.length == 1 ? 'SIP' : 'SIPS'} (PAUSED)',
-                                  style: microLabel(_kInvestColor, size: 8.6, spacing: 0.9),
+                                  bannerTitle,
+                                  style: microLabel(bannerAccent, size: 8.6, spacing: 0.9),
                                 ),
                                 const SizedBox(height: 1),
                                 Text(
@@ -268,10 +291,14 @@ class _InvestmentSummaryPanelState extends State<InvestmentSummaryPanel> {
                                       child: Row(
                                         children: [
                                           CategoryBadge(
-                                            iconName: item.metrics.rule?.iconName ?? 'autorenew',
-                                            color: (item.metrics.rule?.isActive ?? false)
-                                                ? _kInvestColor
-                                                : p.textTertiary,
+                                            iconName: item.sip.isStopped
+                                                ? 'stop_circle'
+                                                : (item.metrics.rule?.iconName ?? 'autorenew'),
+                                            color: item.sip.isStopped
+                                                ? p.textTertiary
+                                                : ((item.metrics.rule?.isActive ?? false)
+                                                    ? _kInvestColor
+                                                    : p.warning),
                                             size: 36,
                                             radius: 10,
                                           ),
@@ -286,7 +313,7 @@ class _InvestmentSummaryPanelState extends State<InvestmentSummaryPanel> {
                                                       child: Text(
                                                         item.sip.title,
                                                         style: TextStyle(
-                                                          color: p.textPrimary,
+                                                          color: item.sip.isStopped ? p.textSecondary : p.textPrimary,
                                                           fontSize: 12.6,
                                                           fontWeight: FontWeight.w800,
                                                         ),
@@ -294,7 +321,17 @@ class _InvestmentSummaryPanelState extends State<InvestmentSummaryPanel> {
                                                         overflow: TextOverflow.ellipsis,
                                                       ),
                                                     ),
-                                                    if (!(item.metrics.rule?.isActive ?? false)) ...[
+                                                    if (item.sip.isStopped) ...[
+                                                      const SizedBox(width: 6),
+                                                      Container(
+                                                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                                        decoration: BoxDecoration(
+                                                          color: p.expense.withValues(alpha: 0.14),
+                                                          borderRadius: BorderRadius.circular(5),
+                                                        ),
+                                                        child: Text('STOPPED', style: microLabel(p.expense, size: 7.4)),
+                                                      ),
+                                                    ] else if (!(item.metrics.rule?.isActive ?? false)) ...[
                                                       const SizedBox(width: 5),
                                                       Text(
                                                         item.metrics.rule == null ? 'UNLINKED' : 'PAUSED',
@@ -305,13 +342,22 @@ class _InvestmentSummaryPanelState extends State<InvestmentSummaryPanel> {
                                                 ),
                                                 const SizedBox(height: 1),
                                                 Text(
-                                                  item.metrics.rule != null
-                                                      ? '${item.metrics.rule!.scheduleLabel} · Next ${DateFormat('d MMM').format(item.metrics.rule!.nextDueDate)}'
-                                                      : 'Recurring rule removed',
-                                                  style: TextStyle(color: _kInvestColor, fontSize: 10.4, fontWeight: FontWeight.w700),
+                                                  item.sip.isStopped
+                                                      ? 'Stopped after ${item.sip.stoppedAfterCount ?? item.metrics.count} times'
+                                                          '${item.sip.stoppedAt != null ? ' · ${_kInvDateFmt.format(item.sip.stoppedAt!)}' : ''}'
+                                                      : (item.metrics.rule != null
+                                                          ? '${item.metrics.rule!.scheduleLabel} · Next ${DateFormat('d MMM').format(item.metrics.rule!.nextDueDate)}'
+                                                          : 'Recurring rule removed'),
+                                                  style: TextStyle(
+                                                    color: item.sip.isStopped ? p.textTertiary : _kInvestColor,
+                                                    fontSize: 10.4,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
                                                 ),
                                                 Text(
-                                                  '${item.metrics.count} times · ${ctrl.fmt(item.metrics.totalAmount)} total',
+                                                  item.sip.isStopped
+                                                      ? '${ctrl.fmt(item.sip.stoppedTotalAmount ?? item.metrics.totalAmount)} invested total'
+                                                      : '${item.metrics.count} times · ${ctrl.fmt(item.metrics.totalAmount)} total',
                                                   style: TextStyle(color: p.textTertiary, fontSize: 10.2),
                                                 ),
                                               ],
@@ -1353,15 +1399,23 @@ class _InvestmentSipDetailSheet extends StatelessWidget {
                         children: [
                           Text(sip.title, style: TextStyle(color: p.textPrimary, fontSize: 17, fontWeight: FontWeight.w900)),
                           Text(
-                            rule != null
-                                ? '${rule.scheduleLabel} · ${rule.isActive ? 'Active' : 'Paused'} · Next ${_kInvDateFmt.format(rule.nextDueDate)}'
-                                : 'No linked recurring rule',
-                            style: TextStyle(color: _kInvestColor, fontSize: 11.2, fontWeight: FontWeight.w700),
+                            sip.isStopped
+                                ? 'Stopped after ${sip.stoppedAfterCount ?? m.count} times'
+                                    '${sip.stoppedAt != null ? ' · ${_kInvDateFmt.format(sip.stoppedAt!)}' : ''}'
+                                : (rule != null
+                                    ? '${rule.scheduleLabel} · ${rule.isActive ? 'Active' : 'Paused'} · Next ${_kInvDateFmt.format(rule.nextDueDate)}'
+                                    : 'No linked recurring rule'),
+                            style: TextStyle(
+                              color: sip.isStopped ? p.expense : _kInvestColor,
+                              fontSize: 11.2,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ],
                       ),
                     ),
                     IconButton(
+                      tooltip: 'Delete SIP history entry',
                       icon: Icon(Icons.delete_outline_rounded, color: p.expense),
                       onPressed: () async {
                         final choice = await showDialog<String>(
@@ -1370,17 +1424,18 @@ class _InvestmentSipDetailSheet extends StatelessWidget {
                             backgroundColor: p.surface,
                             title: Text('Remove "${sip.title}"?', style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w800)),
                             content: Text(
-                              'Stop its synced recurring rule too? Historical transactions are always preserved.',
+                              'This removes the SIP card from the banner. Historical transactions are always preserved.',
                               style: TextStyle(color: p.textSecondary, fontSize: 12.6),
                             ),
                             actions: [
                               TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-                              TextButton(onPressed: () => Navigator.pop(ctx, 'sip_only'), child: const Text('Unlink Only')),
-                              FilledButton(
-                                style: FilledButton.styleFrom(backgroundColor: p.expense),
-                                onPressed: () => Navigator.pop(ctx, 'both'),
-                                child: const Text('Delete Both', style: TextStyle(color: Colors.white)),
-                              ),
+                              TextButton(onPressed: () => Navigator.pop(ctx, 'sip_only'), child: const Text('Remove Card Only')),
+                              if (rule != null)
+                                FilledButton(
+                                  style: FilledButton.styleFrom(backgroundColor: p.expense),
+                                  onPressed: () => Navigator.pop(ctx, 'both'),
+                                  child: const Text('Remove & Delete Rule', style: TextStyle(color: Colors.white)),
+                                ),
                             ],
                           ),
                         );
@@ -1393,6 +1448,22 @@ class _InvestmentSipDetailSheet extends StatelessWidget {
                   ],
                 ),
               ),
+              if (sip.isStopped)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: p.expense.withValues(alpha: 0.11),
+                    borderRadius: BorderRadius.circular(11),
+                    border: Border.all(color: p.expense.withValues(alpha: 0.35)),
+                  ),
+                  child: Text(
+                    'SIP stopped after ${sip.stoppedAfterCount ?? m.count} installment(s) (${ctrl.fmt(sip.stoppedTotalAmount ?? m.totalAmount)}). '
+                    '${rule != null ? 'Recurring rule is paused — tap Resume anytime.' : 'Recurring rule deleted; history preserved.'}',
+                    style: TextStyle(color: p.textPrimary, fontSize: 11.2, fontWeight: FontWeight.w600),
+                  ),
+                ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                 child: Container(
@@ -1404,9 +1475,24 @@ class _InvestmentSipDetailSheet extends StatelessWidget {
                   ),
                   child: Row(
                     children: [
-                      _stat(p, 'TIMES DONE', '${m.count}', p.textPrimary),
-                      _stat(p, 'TOTAL INVESTED', ctrl.fmt(m.totalAmount, showDecimals: false), _kInvestColor),
-                      _stat(p, 'CURRENT AMT', rule != null ? ctrl.fmt(rule.amount, showDecimals: false) : '—', p.accent),
+                      _stat(
+                        p,
+                        'TIMES DONE',
+                        '${sip.isStopped ? (sip.stoppedAfterCount ?? m.count) : m.count}',
+                        p.textPrimary,
+                      ),
+                      _stat(
+                        p,
+                        'TOTAL INVESTED',
+                        ctrl.fmt(sip.isStopped ? (sip.stoppedTotalAmount ?? m.totalAmount) : m.totalAmount, showDecimals: false),
+                        _kInvestColor,
+                      ),
+                      _stat(
+                        p,
+                        sip.isStopped ? 'STATUS' : 'CURRENT AMT',
+                        sip.isStopped ? 'Stopped' : (rule != null ? ctrl.fmt(rule.amount, showDecimals: false) : '—'),
+                        sip.isStopped ? p.expense : p.accent,
+                      ),
                     ],
                   ),
                 ),
@@ -1415,7 +1501,24 @@ class _InvestmentSipDetailSheet extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 child: Row(
                   children: [
-                    if (rule != null) ...[
+                    if (sip.isStopped && rule != null) ...[
+                      Expanded(
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(backgroundColor: _kInvestColor, padding: const EdgeInsets.symmetric(vertical: 9)),
+                          icon: const Icon(Icons.play_arrow_rounded, size: 17, color: Colors.white),
+                          label: const Text('Resume', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
+                          onPressed: () async {
+                            await ctrl.resumeSipPlan(sip.id);
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Resumed SIP "${sip.title}"')),
+                              );
+                            }
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                    ] else if (!sip.isStopped && rule != null) ...[
                       Expanded(
                         child: FilledButton.icon(
                           style: FilledButton.styleFrom(backgroundColor: _kInvestColor, padding: const EdgeInsets.symmetric(vertical: 9)),
@@ -1467,6 +1570,65 @@ class _InvestmentSipDetailSheet extends StatelessWidget {
                   ],
                 ),
               ),
+              if (!sip.isStopped)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: p.expense,
+                        side: BorderSide(color: p.expense.withValues(alpha: 0.48)),
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                      ),
+                      icon: const Icon(Icons.stop_circle_outlined, size: 17),
+                      label: const Text('Stop SIP (Keep History)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                      onPressed: () async {
+                        final choice = await showDialog<String>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            backgroundColor: p.surface,
+                            title: Text('Stop "${sip.title}"?', style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w800)),
+                            content: Text(
+                              'This SIP will stay in the banner marked STOPPED after ${m.count} installment(s) (${ctrl.fmt(m.totalAmount)}).\n\n'
+                              'Would you like to delete the recurring rule or pause it?',
+                              style: TextStyle(color: p.textSecondary, fontSize: 12.6, height: 1.4),
+                            ),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+                              if (rule != null)
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx, 'pause'),
+                                  child: Text('Pause Rule', style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700)),
+                                ),
+                              FilledButton(
+                                style: FilledButton.styleFrom(backgroundColor: p.expense),
+                                onPressed: () => Navigator.pop(ctx, 'delete_rule'),
+                                child: Text(
+                                  rule != null ? 'Stop & Delete Rule' : 'Stop SIP',
+                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (choice == null || !context.mounted) return;
+                        await ctrl.stopSipPlan(sip.id, deleteRecurring: choice == 'delete_rule');
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                choice == 'delete_rule'
+                                    ? 'Stopped "${sip.title}" & deleted recurring rule (history kept)'
+                                    : 'Stopped "${sip.title}" & paused recurring rule',
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                  ),
+                ),
               const SizedBox(height: 6),
               Divider(height: 1, color: p.border),
               Expanded(

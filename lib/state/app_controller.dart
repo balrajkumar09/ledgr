@@ -1545,6 +1545,67 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Stops an active SIP while preserving its history & installment count inside the banner.
+  /// Snapshots all auto-logged recurring txn IDs into `linkedHistoricalTxnIds` so history
+  /// remains intact even if [deleteRecurring] deletes the underlying recurring rule.
+  Future<void> stopSipPlan(String sipId, {required bool deleteRecurring}) async {
+    final idx = investmentSipPlans.indexWhere((s) => s.id == sipId);
+    if (idx < 0) return;
+    final sip = investmentSipPlans[idx];
+    final m = sipMetrics(sip);
+    final frozenIds = {
+      ...sip.linkedHistoricalTxnIds,
+      ...m.linkedTxns.map((t) => t.id),
+    }.toList();
+    final oldRuleId = sip.recurringRuleId;
+
+    investmentSipPlans[idx] = sip.copyWith(
+      isStopped: true,
+      stoppedAt: DateTime.now(),
+      stoppedAfterCount: m.count,
+      stoppedTotalAmount: m.totalAmount,
+      linkedHistoricalTxnIds: frozenIds,
+      clearRecurringRuleId: deleteRecurring,
+    );
+    await _persistInvestmentSips();
+
+    if (oldRuleId.isNotEmpty) {
+      if (deleteRecurring) {
+        await _db.deleteRecurringRule(oldRuleId);
+        await reloadAll();
+        return;
+      } else {
+        final existingRule = recurringRules.where((r) => r.id == oldRuleId).firstOrNull;
+        if (existingRule != null && existingRule.isActive) {
+          await _db.upsertRecurringRule(existingRule.copyWith(isActive: false));
+          await reloadAll();
+          return;
+        }
+      }
+    }
+    notifyListeners();
+  }
+
+  /// Resumes a previously stopped SIP whose recurring rule was paused (not deleted).
+  Future<void> resumeSipPlan(String sipId) async {
+    final idx = investmentSipPlans.indexWhere((s) => s.id == sipId);
+    if (idx < 0) return;
+    final sip = investmentSipPlans[idx];
+    if (sip.recurringRuleId.isEmpty) return;
+    final existingRule = recurringRules.where((r) => r.id == sip.recurringRuleId).firstOrNull;
+    if (existingRule == null) return;
+
+    investmentSipPlans[idx] = sip.copyWith(
+      isStopped: false,
+      clearStoppedAt: true,
+      clearStoppedAfterCount: true,
+      clearStoppedTotalAmount: true,
+    );
+    await _persistInvestmentSips();
+    await _db.upsertRecurringRule(existingRule.copyWith(isActive: true));
+    await reloadAll();
+  }
+
   /// Removes an SIP plan and optionally deletes its linked recurring rule.
   Future<void> deleteSipPlan(String sipId, {required bool deleteRecurring}) async {
     final idx = investmentSipPlans.indexWhere((s) => s.id == sipId);
@@ -2743,6 +2804,9 @@ class AppController extends ChangeNotifier {
         'month_start_day': monthStartDay.toString(),
         'month_start_mode': monthStartMode.name,
         'hide_balances': hideBalances ? '1' : '0',
+        'haptics': hapticsEnabled ? '1' : '0',
+        'default_verify_valid_days': defaultVerifyValidDays.toString(),
+        'widget_account_group_key': widgetAccountGroupKey,
         'two_col_acc_picker': twoColumnAccountPicker ? '1' : '0',
         'two_col_cat_picker': twoColumnCategoryPicker ? '1' : '0',
         'tx_header_expanded': txHeaderExpanded ? '1' : '0',
@@ -3013,6 +3077,14 @@ class AppController extends ChangeNotifier {
     if (s.containsKey('hide_balances')) {
       hideBalances = s['hide_balances'] == '1';
       await p?.setBool('hide_balances', hideBalances);
+    }
+    if (s.containsKey('haptics')) {
+      hapticsEnabled = s['haptics'] == '1';
+      await p?.setBool('haptics', hapticsEnabled);
+    }
+    if (s.containsKey('widget_account_group_key') && s['widget_account_group_key']!.isNotEmpty) {
+      widgetAccountGroupKey = s['widget_account_group_key']!;
+      await p?.setString('widget_account_group_key', widgetAccountGroupKey);
     }
     if (s.containsKey('two_col_acc_picker')) {
       twoColumnAccountPicker = s['two_col_acc_picker'] == '1';
