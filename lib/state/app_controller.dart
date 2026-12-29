@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/loan_models.dart';
 import '../models/models.dart';
+import '../models/purchase_emi_models.dart';
 import '../services/biometric_service.dart';
 import '../services/category_migration.dart';
 import '../services/database_service.dart';
@@ -14,6 +15,7 @@ import '../services/ledgr_full_excel_service.dart';
 import '../services/loan_engine.dart';
 import '../services/money_manager_excel_service.dart';
 import '../services/money_manager_sqlite_service.dart';
+import '../services/purchase_emi_engine.dart';
 import '../services/widget_sync_service.dart';
 
 class AppController extends ChangeNotifier {
@@ -66,6 +68,9 @@ class AppController extends ChangeNotifier {
 
   // Optional sidecar metadata for built-in Loan accounts (floating rate history, EMI, alerts)
   Map<String, LoanMeta> loanMetaMap = {};
+
+  // Optional sidecar plans for Purchase EMIs on cards/accounts (with linked txn IDs)
+  List<PurchaseEmiPlan> purchaseEmiPlans = [];
 
   // Remembered last-used AddTx defaults & Copy dialog selection
   TxnType lastTxType = TxnType.expense;
@@ -216,6 +221,19 @@ class AppController extends ChangeNotifier {
             ));
       } catch (_) {
         loanMetaMap = {};
+      }
+    }
+
+    final purchaseEmiRaw = p.getString('purchase_emi_plans');
+    if (purchaseEmiRaw != null && purchaseEmiRaw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(purchaseEmiRaw) as List<dynamic>;
+        purchaseEmiPlans = decoded
+            .whereType<Map>()
+            .map((m) => PurchaseEmiPlan.fromJson(Map<String, dynamic>.from(m)))
+            .toList();
+      } catch (_) {
+        purchaseEmiPlans = [];
       }
     }
 
@@ -1227,6 +1245,102 @@ class AppController extends ChangeNotifier {
     }
     out.sort((a, b) => a.daysDelta.compareTo(b.daysDelta));
     return out;
+  }
+
+  // ---- PURCHASE EMI MANAGEMENT (cards & non-loan accounts; sidecar metadata) ----
+  Future<void> _persistPurchaseEmiPlans() async {
+    await _prefs?.setString(
+      'purchase_emi_plans',
+      jsonEncode(purchaseEmiPlans.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  List<PurchaseEmiPlan> purchaseEmiPlansForAccount(String accountId) =>
+      purchaseEmiPlans.where((p) => p.accountId == accountId).toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+  /// Finds the best existing expense category for EMI fees/interest/GST (never auto-creates categories).
+  String? defaultPurchaseEmiChargesCategoryId() => defaultLoanInterestCategoryId();
+
+  /// Atomically logs all Purchase EMI transactions, registers `#emi` tag (and optional extra tag),
+  /// and saves the sidecar plan. Uses a single SQLite transaction & single UI reload.
+  Future<void> createPurchaseEmi(PurchaseEmiPlan plan, List<Txn> txns) async {
+    final storedPlan = plan.copyWith(linkedTxnIds: txns.map((t) => t.id).toList());
+    // Ensure 'emi' (and optional extra tag) appear in managedTags for quick filtering.
+    final toRegister = <String>['emi'];
+    if (storedPlan.extraTag != null && storedPlan.extraTag!.trim().isNotEmpty) {
+      toRegister.add(storedPlan.extraTag!.trim());
+    }
+    bool tagChanged = false;
+    for (final raw in toRegister) {
+      final clean = raw.replaceFirst(RegExp(r'^#+'), '').trim();
+      if (clean.isNotEmpty && !managedTags.any((t) => t.toLowerCase() == clean.toLowerCase())) {
+        managedTags.add(clean);
+        tagChanged = true;
+      }
+    }
+    if (tagChanged) {
+      managedTags.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+      await _persistManagedTags();
+    }
+
+    if (txns.isNotEmpty) {
+      await _db.restoreTransactionsBatch(txns);
+    }
+    purchaseEmiPlans.add(storedPlan);
+    await _persistPurchaseEmiPlans();
+    await reloadAll();
+  }
+
+  /// Removes a Purchase EMI plan and optionally batch-deletes all linked transactions (with 30s Undo).
+  Future<void> deletePurchaseEmi(String planId, {required bool deleteTransactions}) async {
+    final idx = purchaseEmiPlans.indexWhere((p) => p.id == planId);
+    if (idx < 0) return;
+    final plan = purchaseEmiPlans.removeAt(idx);
+    await _persistPurchaseEmiPlans();
+
+    if (deleteTransactions && plan.linkedTxnIds.isNotEmpty) {
+      final idSet = plan.linkedTxnIds.toSet();
+      final linked = transactions.where((t) => idSet.contains(t.id)).toList();
+      if (linked.isNotEmpty) {
+        await deleteTransactionsBatch(linked, withUndo: true);
+        return;
+      }
+    }
+    notifyListeners();
+  }
+
+  /// Returns ongoing Purchase EMI plans + status for a specific account/card.
+  List<({PurchaseEmiPlan plan, PurchaseEmiBreakdown breakdown, PurchaseEmiStatus status})>
+      ongoingPurchaseEmisForAccount(String accountId, {DateTime? nowOverride}) {
+    final out = <({PurchaseEmiPlan plan, PurchaseEmiBreakdown breakdown, PurchaseEmiStatus status})>[];
+    for (final plan in purchaseEmiPlansForAccount(accountId)) {
+      final bd = PurchaseEmiEngine.calculate(
+        principal: plan.principalAmount,
+        annualRatePct: plan.annualRatePct,
+        tenureMonths: plan.tenureMonths,
+        firstEmiDate: plan.firstEmiDate,
+        processingFee: plan.processingFee,
+        gstRatePct: plan.gstRatePct,
+        overrideMonthlyEmi: plan.monthlyEmi > 0 ? plan.monthlyEmi : null,
+      );
+      final st = PurchaseEmiEngine.statusFor(
+        plan: plan,
+        breakdownOverride: bd,
+        nowOverride: nowOverride,
+      );
+      if (!st.isCompleted) {
+        out.add((plan: plan, breakdown: bd, status: st));
+      }
+    }
+    return out;
+  }
+
+  /// Inserts multiple transactions in a single atomic SQLite batch and reloads once.
+  Future<void> addTransactionsBatch(List<Txn> list) async {
+    if (list.isEmpty) return;
+    await _db.restoreTransactionsBatch(list);
+    await reloadAll();
   }
 
   /// Top N largest transactions for a given period and type (sorted descending by amount).
@@ -2384,6 +2498,7 @@ class AppController extends ChangeNotifier {
         'custom_account_groups': jsonEncode(customAccountGroups.map((g) => g.toJson()).toList()),
         'custom_currencies': jsonEncode(customCurrencies.map((c) => c.toJson()).toList()),
         'loan_meta_map': jsonEncode(loanMetaMap.map((k, v) => MapEntry(k, v.toJson()))),
+        'purchase_emi_plans': jsonEncode(purchaseEmiPlans.map((e) => e.toJson()).toList()),
         'managed_tags': jsonEncode(managedTags),
         'fixed_category_ids': jsonEncode(fixedCategoryIds.toList()),
         'auto_mark_recurring_fixed': autoMarkRecurringFixed ? '1' : '0',
@@ -2547,6 +2662,16 @@ class AppController extends ChangeNotifier {
           'loan_meta_map',
           jsonEncode(loanMetaMap.map((k, v) => MapEntry(k, v.toJson()))),
         );
+      } catch (_) {}
+    }
+    if (s.containsKey('purchase_emi_plans')) {
+      try {
+        final decoded = jsonDecode(s['purchase_emi_plans']!) as List<dynamic>;
+        purchaseEmiPlans = decoded
+            .whereType<Map>()
+            .map((m) => PurchaseEmiPlan.fromJson(Map<String, dynamic>.from(m)))
+            .toList();
+        await _persistPurchaseEmiPlans();
       } catch (_) {}
     }
     if (s.containsKey('theme')) {

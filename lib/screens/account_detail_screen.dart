@@ -13,6 +13,7 @@ import '../widgets/copy_date_dialog.dart';
 import '../widgets/expanded_bars_modal.dart';
 import '../widgets/loan_panel.dart';
 import '../widgets/motion.dart';
+import '../widgets/purchase_emi_panel.dart';
 import '../widgets/tx_row.dart';
 import 'account_form_sheet.dart';
 import 'add_tx_sheet.dart';
@@ -1086,26 +1087,60 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                             )
                           : const SizedBox.shrink(),
                     ),
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => setState(() => _chartExpanded = !_chartExpanded),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 2),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              _chartExpanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
-                              size: 14,
-                              color: p.textTertiary,
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => setState(() => _chartExpanded = !_chartExpanded),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 6),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  _chartExpanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
+                                  size: 14,
+                                  color: p.textTertiary,
+                                ),
+                                Text(
+                                  _chartExpanded ? 'Hide chart' : 'Show 30d chart',
+                                  style: TextStyle(color: p.textTertiary, fontSize: 9.8, fontWeight: FontWeight.w600),
+                                ),
+                              ],
                             ),
-                            Text(
-                              _chartExpanded ? 'Hide chart' : 'Show 30d chart',
-                              style: TextStyle(color: p.textTertiary, fontSize: 9.8, fontWeight: FontWeight.w600),
-                            ),
-                          ],
+                          ),
                         ),
-                      ),
+                        if (!(account.group == AccountGroup.loan && account.customGroupKey == null)) ...[
+                          const SizedBox(width: 10),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              showPurchaseEmiSetupSheet(context, ctrl: ctrl, account: account);
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: p.accent.withValues(alpha: 0.13),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: p.accent.withValues(alpha: 0.35)),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.credit_score_rounded, size: 12.5, color: p.accent),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    'Log EMI',
+                                    style: TextStyle(color: p.accent, fontSize: 10.0, fontWeight: FontWeight.w800),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 4),
 
@@ -1194,6 +1229,8 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                     return ListView(
                       padding: const EdgeInsets.fromLTRB(16, 2, 16, 96),
                       children: [
+                        if (!(account.group == AccountGroup.loan && account.customGroupKey == null))
+                          PurchaseEmiBanner(ctrl: ctrl, account: account),
                         // Period summary pill (always displays both In & Out)
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),

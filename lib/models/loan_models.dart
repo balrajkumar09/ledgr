@@ -79,6 +79,7 @@ class LoanMeta {
     this.emiAmount = 0,
     this.dueDay = 5,
     this.defaultPayAccountId,
+    this.interestAccountId,
     this.interestCategoryId,
     this.interestSubcategory,
     this.interestMode = LoanInterestMode.reducingMonthly,
@@ -95,6 +96,7 @@ class LoanMeta {
   final double emiAmount;
   final int dueDay;
   final String? defaultPayAccountId;
+  final String? interestAccountId;
   final String? interestCategoryId;
   final String? interestSubcategory;
   final LoanInterestMode interestMode;
@@ -119,6 +121,8 @@ class LoanMeta {
     int? dueDay,
     String? defaultPayAccountId,
     bool clearDefaultPayAccountId = false,
+    String? interestAccountId,
+    bool clearInterestAccountId = false,
     String? interestCategoryId,
     bool clearInterestCategoryId = false,
     String? interestSubcategory,
@@ -141,6 +145,9 @@ class LoanMeta {
         defaultPayAccountId: clearDefaultPayAccountId
             ? null
             : (defaultPayAccountId ?? this.defaultPayAccountId),
+        interestAccountId: clearInterestAccountId
+            ? null
+            : (interestAccountId ?? this.interestAccountId),
         interestCategoryId: clearInterestCategoryId
             ? null
             : (interestCategoryId ?? this.interestCategoryId),
@@ -162,6 +169,7 @@ class LoanMeta {
         'emiAmount': emiAmount,
         'dueDay': dueDay,
         if (defaultPayAccountId != null) 'defaultPayAccountId': defaultPayAccountId,
+        if (interestAccountId != null) 'interestAccountId': interestAccountId,
         if (interestCategoryId != null) 'interestCategoryId': interestCategoryId,
         if (interestSubcategory != null) 'interestSubcategory': interestSubcategory,
         'interestMode': interestMode.name,
@@ -191,6 +199,7 @@ class LoanMeta {
       emiAmount: (m['emiAmount'] as num?)?.toDouble() ?? 0,
       dueDay: ((m['dueDay'] as num?)?.toInt() ?? 5).clamp(1, 31),
       defaultPayAccountId: m['defaultPayAccountId'] as String?,
+      interestAccountId: m['interestAccountId'] as String?,
       interestCategoryId: m['interestCategoryId'] as String?,
       interestSubcategory: m['interestSubcategory'] as String?,
       interestMode: LoanInterestModeMeta.fromName(m['interestMode'] as String?),

@@ -193,7 +193,100 @@ class LoanEngine {
     );
   }
 
+  /// Generates a complete month-by-month amortization schedule until payoff (capped at 600 months).
+  /// Respects floating interest rate changes across future dates and optional prepayment inputs.
+  static ({
+    List<({
+      int monthNumber,
+      DateTime date,
+      double openingBalance,
+      double payment,
+      double principal,
+      double interest,
+      double closingBalance,
+      double ratePct,
+    })> rows,
+    double totalInterest,
+    double totalPayment,
+    bool isNeverPayingOff,
+  }) buildSchedule({
+    required LoanMeta meta,
+    required double outstandingBalance,
+    double extraMonthly = 0,
+    double lumpSumPrepay = 0,
+    DateTime? startFrom,
+  }) {
+    final now = startFrom ?? DateTime.now();
+    double r2(double x) => (x * 100).round() / 100.0;
+
+    final clampedLump = math.min(math.max(0.0, outstandingBalance), math.max(0.0, lumpSumPrepay));
+    var bal = r2(math.max(0.0, outstandingBalance - clampedLump));
+    final rows = <({
+      int monthNumber,
+      DateTime date,
+      double openingBalance,
+      double payment,
+      double principal,
+      double interest,
+      double closingBalance,
+      double ratePct,
+    })>[];
+
+    if (bal <= 0.01) {
+      return (rows: rows, totalInterest: 0, totalPayment: clampedLump, isNeverPayingOff: false);
+    }
+
+    final monthlyPay = math.max(0.0, meta.emiAmount) + math.max(0.0, extraMonthly);
+    if (monthlyPay <= 0.01) {
+      return (rows: rows, totalInterest: 0, totalPayment: clampedLump, isNeverPayingOff: true);
+    }
+
+    double totalInterest = 0;
+    double totalPaid = clampedLump;
+    const maxMonths = 600;
+    int months = 0;
+
+    while (bal > 0.01 && months < maxMonths) {
+      months++;
+      final date = clampedMonthDate(now.year, now.month + months, meta.dueDay);
+      final rate = activeRateOn(meta, date);
+      final interest = estimateMonthlyInterest(
+        meta: meta,
+        outstandingBalance: bal,
+        asOf: date,
+      );
+      if (months == 1 && interest >= monthlyPay && meta.interestMode != LoanInterestMode.manualOnly) {
+        return (rows: rows, totalInterest: 0, totalPayment: clampedLump, isNeverPayingOff: true);
+      }
+      final needed = r2(bal + interest);
+      final pay = math.min(needed, r2(monthlyPay));
+      final prin = r2(math.min(bal, math.max(0.0, pay - interest)));
+      final closing = r2(math.max(0.0, bal - prin));
+      rows.add((
+        monthNumber: months,
+        date: date,
+        openingBalance: bal,
+        payment: pay,
+        principal: prin,
+        interest: interest,
+        closingBalance: closing,
+        ratePct: rate,
+      ));
+      bal = closing;
+      totalInterest += interest;
+      totalPaid += pay;
+    }
+
+    return (
+      rows: rows,
+      totalInterest: r2(totalInterest),
+      totalPayment: r2(totalPaid),
+      isNeverPayingOff: bal > 0.01,
+    );
+  }
+
   /// Computes progress, interest paid so far, and sign-warning flag without altering history.
+  /// Counts both Loan -> Interest Account transfers AND historical Loan interest expenses.
   static ({
     double outstanding,
     double originalPrincipal,
@@ -214,7 +307,12 @@ class LoanEngine {
 
     double interestPaid = 0;
     for (final tx in accountTxns) {
-      if (tx.type == TxnType.expense) {
+      if (tx.type == TxnType.transfer &&
+          meta.interestAccountId != null &&
+          tx.accountId == account.id &&
+          tx.toAccountId == meta.interestAccountId) {
+        interestPaid += tx.amount;
+      } else if (tx.type == TxnType.expense) {
         if (meta.interestCategoryId == null ||
             tx.categoryId == meta.interestCategoryId ||
             tx.accountId == account.id) {
