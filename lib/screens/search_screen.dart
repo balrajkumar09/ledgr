@@ -98,7 +98,7 @@ class _SearchScreenState extends State<SearchScreen> {
             backgroundColor: glassOn ? Colors.transparent : p.bg,
             flexibleSpace: glassOn
                 ? const LedgrGlassHeaderBar(
-                    showBottomHairline: true,
+                    showBottomHairline: false,
                     child: SizedBox.expand(),
                   )
                 : null,

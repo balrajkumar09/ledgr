@@ -29,6 +29,8 @@ class AccountsScreen extends StatefulWidget {
 class _AccountsScreenState extends State<AccountsScreen> {
   bool _reordering = false;
   bool _showDisabled = false;
+  /// Always starts collapsed when the app opens.
+  bool _netWorthExpanded = false;
 
   // Draft order state so Cancel or Android Back discards changes WITHOUT saving!
   List<String> _draftGroupOrder = const [];
@@ -99,139 +101,140 @@ class _AccountsScreenState extends State<AccountsScreen> {
         backgroundColor: p.bg,
         body: SafeArea(
           bottom: false,
-          child: CustomScrollView(
-            slivers: [
-              // Header
-              SliverToBoxAdapter(
-                child: LedgrGlassHeaderBar(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Assets',
-                          style: TextStyle(
-                            color: p.textPrimary,
-                            fontSize: 24,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.5,
+          child: Column(
+            children: [
+              // Static Pinned Header (never scrolls away)
+              LedgrGlassHeaderBar(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Assets',
+                        style: TextStyle(
+                          color: p.textPrimary,
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.5,
+                        ),
+                      ),
+                    ),
+                    if (_reordering) ...[
+                      BouncyTap(
+                        onTap: _cancelReorderMode,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: p.surface,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: p.borderStrong),
+                          ),
+                          child: Text(
+                            'Cancel',
+                            style: TextStyle(color: p.textSecondary, fontSize: 12, fontWeight: FontWeight.w700),
                           ),
                         ),
                       ),
-                      if (_reordering) ...[
-                        BouncyTap(
-                          onTap: _cancelReorderMode,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: p.surface,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: p.borderStrong),
-                            ),
-                            child: Text(
-                              'Cancel',
-                              style: TextStyle(color: p.textSecondary, fontSize: 12, fontWeight: FontWeight.w700),
-                            ),
+                      const SizedBox(width: 6),
+                      BouncyTap(
+                        onTap: _saveReorderMode,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: p.income,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Row(
+                            children: [
+                              Icon(Icons.check_rounded, color: Color(0xFF0A0F14), size: 16),
+                              SizedBox(width: 4),
+                              Text(
+                                'Save',
+                                style: TextStyle(color: Color(0xFF0A0F14), fontSize: 12, fontWeight: FontWeight.w800),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        BouncyTap(
-                          onTap: _saveReorderMode,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: p.income,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: const Row(
-                              children: [
-                                Icon(Icons.check_rounded, color: Color(0xFF0A0F14), size: 16),
-                                SizedBox(width: 4),
-                                Text(
-                                  'Save',
-                                  style: TextStyle(color: Color(0xFF0A0F14), fontSize: 12, fontWeight: FontWeight.w800),
-                                ),
-                              ],
-                            ),
+                      ),
+                    ] else ...[
+                      BouncyTap(
+                        onTap: _enterReorderMode,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: p.surface,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: p.border),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(Icons.drag_indicator_rounded, color: p.textSecondary, size: 16),
+                              const SizedBox(width: 4),
+                              Text(
+                                'Order',
+                                style: TextStyle(color: p.textPrimary, fontSize: 12, fontWeight: FontWeight.w700),
+                              ),
+                            ],
                           ),
                         ),
-                      ] else ...[
-                        BouncyTap(
-                          onTap: _enterReorderMode,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: p.surface,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: p.border),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(Icons.drag_indicator_rounded, color: p.textSecondary, size: 16),
-                                const SizedBox(width: 4),
-                                Text(
-                                  'Order',
-                                  style: TextStyle(color: p.textPrimary, fontSize: 12, fontWeight: FontWeight.w700),
-                                ),
-                              ],
-                            ),
+                      ),
+                      const SizedBox(width: 6),
+                      LedgrGlassIconBtn(
+                        size: 36,
+                        radius: 12,
+                        icon: ctrl.hideBalances ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                        iconColor: p.textSecondary,
+                        tooltip: ctrl.hideBalances ? 'Show balances' : 'Hide balances',
+                        onTap: () async {
+                          final res = await ctrl.toggleHideBalancesWithAuth();
+                          if (!res.toggled && res.error != null && context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(res.error!)),
+                            );
+                          }
+                        },
+                      ),
+                      const SizedBox(width: 6),
+                      BouncyTap(
+                        onTap: () => showAccountFormSheet(context, ctrl: ctrl),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: p.accent,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Row(
+                            children: [
+                              Icon(Icons.add_rounded, color: Colors.white, size: 17),
+                              SizedBox(width: 3),
+                              Text(
+                                'Add',
+                                style: TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        LedgrGlassIconBtn(
-                          size: 36,
-                          radius: 12,
-                          icon: ctrl.hideBalances ? Icons.visibility_off_rounded : Icons.visibility_rounded,
-                          iconColor: p.textSecondary,
-                          tooltip: ctrl.hideBalances ? 'Show balances' : 'Hide balances',
-                          onTap: () async {
-                            final res = await ctrl.toggleHideBalancesWithAuth();
-                            if (!res.toggled && res.error != null && context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text(res.error!)),
-                              );
-                            }
-                          },
+                      ),
+                      const SizedBox(width: 6),
+                      LedgrGlassIconBtn(
+                        size: 36,
+                        radius: 12,
+                        icon: Icons.settings_outlined,
+                        iconColor: p.textSecondary,
+                        tooltip: 'Settings',
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => MoreScreen(ctrl: ctrl)),
                         ),
-                        const SizedBox(width: 6),
-                        BouncyTap(
-                          onTap: () => showAccountFormSheet(context, ctrl: ctrl),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: p.accent,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: const Row(
-                              children: [
-                                Icon(Icons.add_rounded, color: Colors.white, size: 17),
-                                SizedBox(width: 3),
-                                Text(
-                                  'Add',
-                                  style: TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        LedgrGlassIconBtn(
-                          size: 36,
-                          radius: 12,
-                          icon: Icons.settings_outlined,
-                          iconColor: p.textSecondary,
-                          tooltip: 'Settings',
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(builder: (_) => MoreScreen(ctrl: ctrl)),
-                          ),
-                        ),
-                      ],
+                      ),
                     ],
-                  ),
+                  ],
                 ),
               ),
 
+              Expanded(
+                child: CustomScrollView(
+                  slivers: [
               if (_reordering)
                 SliverToBoxAdapter(
                   child: Padding(
@@ -259,81 +262,150 @@ class _AccountsScreenState extends State<AccountsScreen> {
                   ),
                 ),
 
-              if (!_reordering)
-                // Net Worth Hero Card (CARDS & ACCOUNTS carousel removed per user request)
+              if (!_reordering && ctrl.showNetWorthCard)
+                // Collapsible Net Worth Hero Card (collapsed by default on app open; toggleable in Settings)
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-                    child: Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(26),
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [p.heroStart, p.heroEnd],
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                    child: GestureDetector(
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _netWorthExpanded = !_netWorthExpanded);
+                      },
+                      child: Container(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: _netWorthExpanded ? 18 : 13,
                         ),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
-                        boxShadow: [
-                          BoxShadow(
-                            color: p.accent.withValues(alpha: p.isDark ? 0.14 : 0.2),
-                            blurRadius: 24,
-                            offset: const Offset(0, 12),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(_netWorthExpanded ? 24 : 18),
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [p.heroStart, p.heroEnd],
                           ),
-                        ],
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('TOTAL NET WORTH', style: microLabel(Colors.white.withValues(alpha: 0.58))),
-                          const SizedBox(height: 8),
-                          AnimatedMoneyText(
-                            value: ctrl.netWorth,
-                            formatter: (v) => ctrl.fmt(v),
-                            style: numericStyle(color: Colors.white, size: 32, weight: FontWeight.w800, letterSpacing: -1.0),
-                          ),
-                          const SizedBox(height: 16),
-                          Row(
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                          boxShadow: [
+                            BoxShadow(
+                              color: p.accent.withValues(alpha: p.isDark ? 0.12 : 0.18),
+                              blurRadius: 20,
+                              offset: const Offset(0, 8),
+                            ),
+                          ],
+                        ),
+                        child: AnimatedSize(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          alignment: Alignment.topCenter,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _netWorthExpanded
+                                        ? Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                'TOTAL NET WORTH',
+                                                style: microLabel(Colors.white.withValues(alpha: 0.58)),
+                                              ),
+                                              const SizedBox(height: 6),
+                                              AnimatedMoneyText(
+                                                value: ctrl.netWorth,
+                                                formatter: (v) => ctrl.fmt(v),
+                                                style: numericStyle(
+                                                  color: Colors.white,
+                                                  size: 30,
+                                                  weight: FontWeight.w800,
+                                                  letterSpacing: -0.9,
+                                                ),
+                                              ),
+                                            ],
+                                          )
+                                        : Row(
+                                            children: [
+                                              Text(
+                                                'NET WORTH',
+                                                style: microLabel(
+                                                  Colors.white.withValues(alpha: 0.58),
+                                                  size: 9.2,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Flexible(
+                                                child: AnimatedMoneyText(
+                                                  value: ctrl.netWorth,
+                                                  formatter: (v) => ctrl.fmt(v),
+                                                  style: numericStyle(
+                                                    color: Colors.white,
+                                                    size: 17.5,
+                                                    weight: FontWeight.w800,
+                                                    letterSpacing: -0.4,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                  ),
+                                  AnimatedRotation(
+                                    turns: _netWorthExpanded ? 0.5 : 0.0,
+                                    duration: const Duration(milliseconds: 200),
+                                    child: Icon(
+                                      Icons.keyboard_arrow_down_rounded,
+                                      color: Colors.white.withValues(alpha: 0.7),
+                                      size: 22,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (_netWorthExpanded) ...[
+                                const SizedBox(height: 14),
+                                Row(
                                   children: [
-                                    Text('ASSETS', style: microLabel(Colors.white.withValues(alpha: 0.5), size: 9.5)),
-                                    const SizedBox(height: 4),
-                                    AnimatedMoneyText(
-                                      value: ctrl.totalAssets,
-                                      formatter: (v) => ctrl.fmt(v),
-                                      style: numericStyle(color: const Color(0xFF00E5A0), size: 16),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text('ASSETS', style: microLabel(Colors.white.withValues(alpha: 0.5), size: 9.5)),
+                                          const SizedBox(height: 4),
+                                          AnimatedMoneyText(
+                                            value: ctrl.totalAssets,
+                                            formatter: (v) => ctrl.fmt(v),
+                                            style: numericStyle(color: const Color(0xFF00E5A0), size: 16),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Container(width: 1, height: 30, color: Colors.white.withValues(alpha: 0.14)),
+                                    const SizedBox(width: 16),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text('LIABILITIES', style: microLabel(Colors.white.withValues(alpha: 0.5), size: 9.5)),
+                                          const SizedBox(height: 4),
+                                          AnimatedMoneyText(
+                                            value: ctrl.totalLiabilities,
+                                            formatter: (v) => ctrl.fmt(v),
+                                            style: numericStyle(color: const Color(0xFFFF5E73), size: 16),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ],
                                 ),
-                              ),
-                              Container(width: 1, height: 30, color: Colors.white.withValues(alpha: 0.14)),
-                              const SizedBox(width: 16),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('LIABILITIES', style: microLabel(Colors.white.withValues(alpha: 0.5), size: 9.5)),
-                                    const SizedBox(height: 4),
-                                    AnimatedMoneyText(
-                                      value: ctrl.totalLiabilities,
-                                      formatter: (v) => ctrl.fmt(v),
-                                      style: numericStyle(color: const Color(0xFFFF5E73), size: 16),
-                                    ),
-                                  ],
-                                ),
-                              ),
+                              ],
                             ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
                 ),
 
-              const SliverToBoxAdapter(child: SizedBox(height: 16)),
+              const SliverToBoxAdapter(child: SizedBox(height: 14)),
 
               // Sections List
               if (_reordering)
@@ -478,6 +550,9 @@ class _AccountsScreenState extends State<AccountsScreen> {
                     ),
                   ),
                 ),
+            ],
+          ),
+              ),
             ],
           ),
         ),

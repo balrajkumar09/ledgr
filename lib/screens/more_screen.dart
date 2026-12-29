@@ -463,6 +463,20 @@ class _MoreScreenState extends State<MoreScreen> {
                       }
                     },
                   ),
+                  _div(p),
+                  LedgrGlassSwitchTile(
+                    secondary: _iconBox(Icons.account_balance_wallet_rounded, p.income),
+                    title: Text('Total Net Worth Card', style: TextStyle(color: p.textPrimary, fontSize: 14, fontWeight: FontWeight.w600)),
+                    subtitle: Text(
+                      ctrl.showNetWorthCard
+                          ? 'Shown collapsed by default on Assets tab'
+                          : 'Completely hidden from Assets tab',
+                      style: TextStyle(color: p.textTertiary, fontSize: 11.5),
+                    ),
+                    value: ctrl.showNetWorthCard,
+                    activeColor: p.income,
+                    onChanged: ctrl.setShowNetWorthCard,
+                  ),
                 ],
               ),
             ),
@@ -731,7 +745,7 @@ class _MoreScreenState extends State<MoreScreen> {
             const SizedBox(height: 20),
             Center(
               child: Text(
-                'LEDGR v1.25.0 · LIQUID GLASS',
+                'LEDGR v1.25.1 · LIQUID GLASS POLISH',
                 style: microLabel(p.textTertiary, size: 9.5, spacing: 1.5),
               ),
             ),

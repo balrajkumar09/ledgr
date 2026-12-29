@@ -44,7 +44,8 @@ LiquidGlassSettings ledgrGlassSurfaceSettings(LedgrPalette p, {double? blur}) {
   );
 }
 
-/// Reusable Liquid Glass surface for top bars and floating chrome headers.
+/// Reusable borderless frosted Liquid Glass surface for top bars and pinned headers.
+/// Uses [ProgressiveBlur] with a subtle translucent tint and ZERO outer border/hairline.
 /// Automatically falls back to the classic flat background when Liquid Glass is disabled.
 class LedgrGlassHeaderBar extends StatelessWidget {
   const LedgrGlassHeaderBar({
@@ -52,7 +53,7 @@ class LedgrGlassHeaderBar extends StatelessWidget {
     required this.child,
     this.padding = EdgeInsets.zero,
     this.borderRadius = 0,
-    this.showBottomHairline = true,
+    this.showBottomHairline = false,
   });
 
   final Widget child;
@@ -68,28 +69,57 @@ class LedgrGlassHeaderBar extends StatelessWidget {
       return Padding(padding: padding, child: child);
     }
 
-    return GlassContainer(
-      useOwnLayer: true,
-      settings: ledgrGlassSurfaceSettings(p, blur: 18),
-      shape: borderRadius > 0
-          ? LiquidRoundedSuperellipse(borderRadius: borderRadius)
-          : const LiquidRoundedRectangle(borderRadius: 0),
-      padding: padding,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: showBottomHairline
-              ? Border(
-                  bottom: BorderSide(
-                    color: p.isDark
-                        ? Colors.white.withValues(alpha: 0.10)
-                        : Colors.black.withValues(alpha: 0.06),
-                    width: 0.6,
-                  ),
-                )
-              : null,
+    final content = Padding(padding: padding, child: child);
+    final clipped = borderRadius > 0
+        ? ClipRRect(
+            borderRadius: BorderRadius.circular(borderRadius),
+            child: _buildBorderlessFrost(p, content),
+          )
+        : ClipRect(
+            child: _buildBorderlessFrost(p, content),
+          );
+    return clipped;
+  }
+
+  Widget _buildBorderlessFrost(LedgrPalette p, Widget content) {
+    final topTint = p.isOled
+        ? const Color(0xCC000000)
+        : (p.isDark ? p.bg.withValues(alpha: 0.78) : p.bg.withValues(alpha: 0.84));
+    final bottomTint = p.isOled
+        ? const Color(0x99000000)
+        : (p.isDark ? p.bg.withValues(alpha: 0.58) : p.bg.withValues(alpha: 0.68));
+    return Stack(
+      children: [
+        const Positioned.fill(
+          child: ProgressiveBlur(
+            maxSigma: 18,
+            direction: ProgressiveBlurDirection.topToBottom,
+            falloff: 1.2,
+          ),
         ),
-        child: child,
-      ),
+        Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [topTint, bottomTint],
+              ),
+              border: showBottomHairline
+                  ? Border(
+                      bottom: BorderSide(
+                        color: p.isDark
+                            ? Colors.white.withValues(alpha: 0.08)
+                            : Colors.black.withValues(alpha: 0.05),
+                        width: 0.5,
+                      ),
+                    )
+                  : null,
+            ),
+          ),
+        ),
+        content,
+      ],
     );
   }
 }

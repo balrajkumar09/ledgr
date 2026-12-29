@@ -131,5 +131,33 @@ void main() {
       expect(find.byType(GlassSwitch), findsNothing);
       expect(find.byType(SwitchListTile), findsOneWidget);
     });
+
+    testWidgets('LedgrGlassHeaderBar renders borderless ProgressiveBlur without GlassContainer rim', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildLedgrTheme(LedgrPalette.oled),
+          home: LiquidGlassWidgets.wrap(
+            theme: const GlassThemeData.minimal(),
+            brightnessResolver: Theme.maybeBrightnessOf,
+            child: const LedgrGlassScope(
+              enabled: true,
+              child: Scaffold(
+                body: LedgrGlassHeaderBar(
+                  child: Text('December 2026'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(ProgressiveBlur), findsOneWidget);
+      expect(find.byType(GlassContainer), findsNothing);
+    });
+
+    test('showNetWorthCard defaults true and exports in backup settings', () {
+      final ctrl = AppController();
+      expect(ctrl.showNetWorthCard, isTrue);
+      expect(ctrl.buildFullBackupSettings()['show_net_worth_card'], '1');
+    });
   });
 }

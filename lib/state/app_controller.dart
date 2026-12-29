@@ -28,6 +28,7 @@ class AppController extends ChangeNotifier {
   AppThemeChoice defaultDarkTheme = AppThemeChoice.obsidian;
   AppThemeChoice defaultLightTheme = AppThemeChoice.alabaster;
   bool liquidGlassEnabled = true;
+  bool showNetWorthCard = true;
   SwipeMode swipeMode = SwipeMode.monthSwitch;
   String primaryCurrency = 'INR';
   bool indianGrouping = true;
@@ -138,6 +139,7 @@ class AppController extends ChangeNotifier {
       orElse: () => AppThemeChoice.alabaster,
     );
     liquidGlassEnabled = p.getBool('liquid_glass_enabled') ?? true;
+    showNetWorthCard = p.getBool('show_net_worth_card') ?? true;
     final swipeStr = p.getString('swipe_mode') ?? 'monthSwitch';
     swipeMode = SwipeMode.values.firstWhere(
       (e) => e.name == swipeStr,
@@ -526,6 +528,12 @@ class AppController extends ChangeNotifier {
   Future<void> setLiquidGlassEnabled(bool val) async {
     liquidGlassEnabled = val;
     await _prefs?.setBool('liquid_glass_enabled', val);
+    notifyListeners();
+  }
+
+  Future<void> setShowNetWorthCard(bool val) async {
+    showNetWorthCard = val;
+    await _prefs?.setBool('show_net_worth_card', val);
     notifyListeners();
   }
 
@@ -2274,6 +2282,7 @@ class AppController extends ChangeNotifier {
         'default_dark_theme': defaultDarkTheme.name,
         'default_light_theme': defaultLightTheme.name,
         'liquid_glass_enabled': liquidGlassEnabled ? '1' : '0',
+        'show_net_worth_card': showNetWorthCard ? '1' : '0',
         'swipe_mode': swipeMode.name,
         'currency': primaryCurrency,
         'indian_grouping': indianGrouping ? '1' : '0',
@@ -2465,6 +2474,10 @@ class AppController extends ChangeNotifier {
     if (s.containsKey('liquid_glass_enabled')) {
       liquidGlassEnabled = s['liquid_glass_enabled'] == '1';
       await p?.setBool('liquid_glass_enabled', liquidGlassEnabled);
+    }
+    if (s.containsKey('show_net_worth_card')) {
+      showNetWorthCard = s['show_net_worth_card'] == '1';
+      await p?.setBool('show_net_worth_card', showNetWorthCard);
     }
     if (s.containsKey('swipe_mode')) {
       swipeMode = SwipeMode.values.firstWhere(
