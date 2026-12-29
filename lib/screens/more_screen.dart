@@ -829,7 +829,7 @@ class _MoreScreenState extends State<MoreScreen> {
             const SizedBox(height: 20),
             Center(
               child: Text(
-                'LEDGR v2.1.0',
+                'LEDGR v2.1.1',
                 style: microLabel(p.textTertiary, size: 9.5, spacing: 1.5),
               ),
             ),

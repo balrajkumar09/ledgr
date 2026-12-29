@@ -147,7 +147,7 @@ class _VoiceListeningSheetState extends State<_VoiceListeningSheet>
         });
       },
     );
-    _startOrAskPermission();
+    _statusText = 'Type below or tap the mic to speak';
   }
 
   @override
@@ -252,19 +252,20 @@ class _VoiceListeningSheetState extends State<_VoiceListeningSheet>
   Widget build(BuildContext context) {
     final p = context.p;
     final hasText = _textCtrl.text.trim().isNotEmpty;
+    final keyboardInset = MediaQuery.of(context).viewInsets.bottom;
 
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          18,
-          12,
-          18,
-          MediaQuery.of(context).viewInsets.bottom + 16,
-        ),
-        child: SingleChildScrollView(
+    return AnimatedPadding(
+      duration: const Duration(milliseconds: 140),
+      curve: Curves.easeOut,
+      padding: EdgeInsets.only(bottom: keyboardInset),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              // Fixed drag handle & header
               Container(
                 width: 38,
                 height: 4,
@@ -292,189 +293,207 @@ class _VoiceListeningSheetState extends State<_VoiceListeningSheet>
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 10),
 
-              // Pulsing Mic Orb
-              GestureDetector(
-                onTap: _toggleMic,
-                child: AnimatedBuilder(
-                  animation: _pulseCtrl,
-                  builder: (_, _) {
-                    final pulse = _listening
-                        ? (0.14 + _pulseCtrl.value * 0.22 + _rmsLevel * 0.45)
-                        : 0.0;
-                    return SizedBox(
-                      width: 118,
-                      height: 118,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          if (_listening) ...[
-                            Container(
-                              width: 82 + pulse * 36,
-                              height: 82 + pulse * 36,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: p.accent.withValues(alpha: 0.12),
-                              ),
-                            ),
-                            Container(
-                              width: 78 + pulse * 18,
-                              height: 78 + pulse * 18,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: p.accent.withValues(alpha: 0.22),
-                              ),
-                            ),
-                          ],
-                          Container(
-                            width: 72,
-                            height: 72,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: _listening
-                                    ? [p.expense, p.accent]
-                                    : [p.accent, Color.lerp(p.accent, p.income, 0.35)!],
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: (_listening ? p.expense : p.accent).withValues(alpha: 0.45),
-                                  blurRadius: 18,
-                                  offset: const Offset(0, 6),
-                                ),
-                              ],
-                            ),
-                            child: Icon(
-                              _listening ? Icons.stop_rounded : Icons.mic_rounded,
-                              color: Colors.white,
-                              size: 32,
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                _statusText,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: _listening ? p.accent : p.textSecondary,
-                  fontSize: 12.2,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-
-              if (_errorText != null) ...[
-                const SizedBox(height: 10),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                  decoration: BoxDecoration(
-                    color: p.warning.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: p.warning.withValues(alpha: 0.45)),
-                  ),
-                  child: Row(
+              // Scrollable middle section shrinks smoothly when keyboard opens
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.info_outline_rounded, size: 17, color: p.warning),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          _errorText!,
-                          style: TextStyle(color: p.textPrimary, fontSize: 11.4, fontWeight: FontWeight.w600),
+                      const SizedBox(height: 4),
+                      // Pulsing Mic Orb (starts ONLY when tapped)
+                      GestureDetector(
+                        onTap: _toggleMic,
+                        child: AnimatedBuilder(
+                          animation: _pulseCtrl,
+                          builder: (_, _) {
+                            final pulse = _listening
+                                ? (0.14 + _pulseCtrl.value * 0.22 + _rmsLevel * 0.45)
+                                : 0.0;
+                            final compact = keyboardInset > 0;
+                            final orbSize = compact ? 58.0 : 72.0;
+                            final boxSize = compact ? 84.0 : 112.0;
+                            return SizedBox(
+                              width: boxSize,
+                              height: boxSize,
+                              child: Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  if (_listening) ...[
+                                    Container(
+                                      width: orbSize + 10 + pulse * 30,
+                                      height: orbSize + 10 + pulse * 30,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: p.accent.withValues(alpha: 0.12),
+                                      ),
+                                    ),
+                                    Container(
+                                      width: orbSize + 6 + pulse * 16,
+                                      height: orbSize + 6 + pulse * 16,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: p.accent.withValues(alpha: 0.22),
+                                      ),
+                                    ),
+                                  ],
+                                  Container(
+                                    width: orbSize,
+                                    height: orbSize,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topLeft,
+                                        end: Alignment.bottomRight,
+                                        colors: _listening
+                                            ? [p.expense, p.accent]
+                                            : [p.accent, Color.lerp(p.accent, p.income, 0.35)!],
+                                      ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: (_listening ? p.expense : p.accent).withValues(alpha: 0.45),
+                                          blurRadius: 18,
+                                          offset: const Offset(0, 6),
+                                        ),
+                                      ],
+                                    ),
+                                    child: Icon(
+                                      _listening ? Icons.stop_rounded : Icons.mic_rounded,
+                                      color: Colors.white,
+                                      size: compact ? 26 : 32,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
                         ),
                       ),
+                      const SizedBox(height: 6),
+                      Text(
+                        _statusText,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: _listening ? p.accent : p.textSecondary,
+                          fontSize: 12.2,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+
+                      if (_errorText != null) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                          decoration: BoxDecoration(
+                            color: p.warning.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: p.warning.withValues(alpha: 0.45)),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(Icons.info_outline_rounded, size: 17, color: p.warning),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  _errorText!,
+                                  style: TextStyle(color: p.textPrimary, fontSize: 11.4, fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+
+                      const SizedBox(height: 12),
+                      // Editable transcript box (type directly or edit speech output)
+                      TextField(
+                        controller: _textCtrl,
+                        minLines: 2,
+                        maxLines: 4,
+                        textCapitalization: TextCapitalization.sentences,
+                        onChanged: (_) => setState(() {}),
+                        style: TextStyle(color: p.textPrimary, fontSize: 14.5, fontWeight: FontWeight.w600),
+                        decoration: InputDecoration(
+                          hintText: 'Say or type: "chai 20 using Axis card and metro 40 via UPI"',
+                          hintStyle: TextStyle(color: p.textTertiary, fontSize: 12.5, fontWeight: FontWeight.w400),
+                          filled: true,
+                          fillColor: p.surfaceElevated,
+                          contentPadding: const EdgeInsets.all(13),
+                          suffixIcon: hasText
+                              ? IconButton(
+                                  tooltip: 'Clear text',
+                                  icon: Icon(Icons.clear_rounded, size: 18, color: p.textTertiary),
+                                  onPressed: () {
+                                    _committedBeforeSession = '';
+                                    _textCtrl.clear();
+                                    setState(() {});
+                                  },
+                                )
+                              : null,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(color: p.borderStrong),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(color: p.borderStrong),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(color: p.accent, width: 1.5),
+                          ),
+                        ),
+                      ),
+
+                      if (keyboardInset == 0) ...[
+                        const SizedBox(height: 10),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text('TRY SAYING', style: microLabel(p.textTertiary, size: 8.6)),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: _examples.map((ex) {
+                            return GestureDetector(
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                _speech.cancelListening();
+                                _committedBeforeSession = '';
+                                _textCtrl.text = ex;
+                                setState(() {
+                                  _listening = false;
+                                  _rmsLevel = 0;
+                                  _errorText = null;
+                                  _statusText = 'Ready — edit or tap Parse & Review';
+                                });
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: p.surfaceElevated,
+                                  borderRadius: BorderRadius.circular(9),
+                                  border: Border.all(color: p.border),
+                                ),
+                                child: Text(
+                                  ex,
+                                  style: TextStyle(color: p.textSecondary, fontSize: 10.6, fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ],
                     ],
                   ),
                 ),
-              ],
-
-              const SizedBox(height: 14),
-              // Editable transcript box (user can fix misheard words before parsing!)
-              TextField(
-                controller: _textCtrl,
-                minLines: 2,
-                maxLines: 4,
-                onChanged: (_) => setState(() {}),
-                style: TextStyle(color: p.textPrimary, fontSize: 14.5, fontWeight: FontWeight.w600),
-                decoration: InputDecoration(
-                  hintText: 'Say or type: "chai 20 using Axis card and metro 40 via UPI"',
-                  hintStyle: TextStyle(color: p.textTertiary, fontSize: 12.5, fontWeight: FontWeight.w400),
-                  filled: true,
-                  fillColor: p.surfaceElevated,
-                  contentPadding: const EdgeInsets.all(13),
-                  suffixIcon: hasText
-                      ? IconButton(
-                          tooltip: 'Clear text',
-                          icon: Icon(Icons.clear_rounded, size: 18, color: p.textTertiary),
-                          onPressed: () {
-                            _committedBeforeSession = '';
-                            _textCtrl.clear();
-                            setState(() {});
-                          },
-                        )
-                      : null,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(color: p.borderStrong),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(color: p.borderStrong),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(color: p.accent, width: 1.5),
-                  ),
-                ),
               ),
 
-              const SizedBox(height: 10),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text('TRY SAYING', style: microLabel(p.textTertiary, size: 8.6)),
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: _examples.map((ex) {
-                  return GestureDetector(
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      _speech.cancelListening();
-                      _committedBeforeSession = '';
-                      _textCtrl.text = ex;
-                      setState(() {
-                        _listening = false;
-                        _rmsLevel = 0;
-                        _errorText = null;
-                        _statusText = 'Ready — edit or tap Parse & Review';
-                      });
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: p.surfaceElevated,
-                        borderRadius: BorderRadius.circular(9),
-                        border: Border.all(color: p.border),
-                      ),
-                      child: Text(
-                        ex,
-                        style: TextStyle(color: p.textSecondary, fontSize: 10.6, fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-
-              const SizedBox(height: 14),
+              // Always pinned right above keyboard!
+              const SizedBox(height: 12),
               Row(
                 children: [
                   OutlinedButton.icon(

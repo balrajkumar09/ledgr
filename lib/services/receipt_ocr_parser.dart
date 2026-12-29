@@ -214,6 +214,35 @@ double? _extractBestAmount(List<OcrTextBlock> lines, String fullText) {
   double? bestVal;
   double bestScore = -1;
 
+  // Collect amounts confirmed via explicit currency symbol (₹/Rs/INR) or lines that
+  // do NOT begin with a bare '7', so we can cross-check hero '7...' misreads cleanly.
+  final consensusValues = <double>{};
+  for (final l in lines) {
+    final text = l.text.trim();
+    if (text.isEmpty || _skipLineRe.hasMatch(text)) continue;
+    for (final m in _currencyAmountRe.allMatches(text)) {
+      final v = _parseAmountToken(m.group(1)!);
+      if (v != null && !_looksLikeYearOrClock(text, m.start, m.end, v)) {
+        consensusValues.add(v);
+      }
+    }
+    final standaloneNoSym =
+        RegExp(r'^[-+\s]*([0-9][0-9,]*(?:\.[0-9]{1,2})?)$').firstMatch(text);
+    if (standaloneNoSym != null) {
+      final tok = standaloneNoSym.group(1)!;
+      if (!tok.startsWith('7')) {
+        final v = _parseAmountToken(tok);
+        if (v != null && !_looksLikeYearOrClock(text, standaloneNoSym.start, standaloneNoSym.end, v)) {
+          consensusValues.add(v);
+        }
+      }
+    }
+  }
+
+  final attachedSevenMisreadRe = RegExp(
+    r'^7([1-9][0-9]*(?:,[0-9]{2,3})*(?:\.[0-9]{1,2})?)$',
+  );
+
   void consider(double val, double score) {
     if (val <= 0 || val >= 10000000) return;
     if (score > bestScore) {
@@ -233,10 +262,12 @@ double? _extractBestAmount(List<OcrTextBlock> lines, String fullText) {
     ).hasMatch(text);
 
     // A. Explicit currency symbol matches (₹ / Rs / Rs. / INR)
+    var lineHadCurrency = false;
     for (final m in _currencyAmountRe.allMatches(text)) {
       final v = _parseAmountToken(m.group(1)!);
       if (v == null) continue;
       if (_looksLikeYearOrClock(text, m.start, m.end, v)) continue;
+      lineHadCurrency = true;
       var score = 100.0 + heightNorm * 90.0;
       if (hasTotalLabel) score += 35.0;
       if (skipLine) score -= 95.0;
@@ -246,30 +277,61 @@ double? _extractBestAmount(List<OcrTextBlock> lines, String fullText) {
       consider(v, score);
     }
 
-    // B. Bare large-font or glyph-misread rupee amount (e.g. "R 1,250", "F 450", or standalone "1,250.00")
-    if (skipLine) continue;
-    final cleanedMisread = text.replaceFirst(RegExp(r'^[RFT]\s+(?=[0-9])'), '');
+    // B. Bare large-font or glyph-misread rupee amount
+    //    Handles ML Kit Latin OCR misreading '₹' as:
+    //    - space-separated 'R ', 'F ', 'T ', or '7 ' (e.g. "7 500", "R 1,250")
+    //    - attached '7' on hero/standalone/amount lines (e.g. "7500" -> 500, "71,250" -> 1250, "7750" -> 750)
+    //    Preserves genuine '7,500', '700', '70.00', and any explicit '₹750' / 'Rs. 750'.
+    if (skipLine || lineHadCurrency) continue;
+    final cleanedMisread = text.replaceFirst(RegExp(r'^(?:[RFT]|7)\s+(?=[0-9])'), '');
+    final strippedSpacedGlyph = cleanedMisread != text;
     final isStandaloneNumericLine = RegExp(r'^[-+₹\s]*[0-9][0-9,]*(?:\.[0-9]{1,2})?$').hasMatch(cleanedMisread);
 
     for (final m in _plainAmountRe.allMatches(cleanedMisread)) {
       final rawTok = m.group(0)!;
       final digitsOnly = rawTok.replaceAll(RegExp(r'[^0-9]'), '');
       if (digitsOnly.length >= 10) continue; // phone / UTR
-      final v = _parseAmountToken(rawTok);
+      var effectiveTok = rawTok;
+      var strippedAttachedSeven = false;
+
+      if (!strippedSpacedGlyph && (isStandaloneNumericLine || hasTotalLabel)) {
+        final sevenMatch = attachedSevenMisreadRe.firstMatch(rawTok);
+        if (sevenMatch != null) {
+          final rawVal = _parseAmountToken(rawTok);
+          final strippedStr = sevenMatch.group(1)!;
+          final strippedVal = _parseAmountToken(strippedStr);
+          final intDigits = rawTok.replaceAll(',', '').split('.').first.length;
+          final rawConfirmed = rawVal != null && consensusValues.contains(rawVal);
+          final strippedConfirmed = strippedVal != null && consensusValues.contains(strippedVal);
+          // Strip attached leading '7' when:
+          // - confirmed by another line in the screenshot, OR
+          // - it's on a standalone hero / labeled amount line with 3+ integer digits (720, 7500, 71,250, 7750)
+          //   and the full '7...' value isn't independently confirmed with a real currency symbol.
+          if (strippedVal != null &&
+              (strippedConfirmed ||
+                  (!rawConfirmed && intDigits >= 3 && (heightNorm >= 0.72 || isStandaloneNumericLine || hasTotalLabel)))) {
+            effectiveTok = strippedStr;
+            strippedAttachedSeven = true;
+          }
+        }
+      }
+
+      final v = _parseAmountToken(effectiveTok);
       if (v == null) continue;
       if (_looksLikeYearOrClock(cleanedMisread, m.start, m.end, v)) continue;
 
       // Require either big font height, standalone amount line, total label, or decimals/commas
-      if (!isStandaloneNumericLine && heightNorm < 0.62 && !hasTotalLabel && !rawTok.contains('.')) {
+      if (!isStandaloneNumericLine && heightNorm < 0.62 && !hasTotalLabel && !effectiveTok.contains('.')) {
         continue;
       }
       var score = 40.0 + heightNorm * 110.0;
       if (isStandaloneNumericLine) score += 32.0;
       if (hasTotalLabel) score += 28.0;
-      if (rawTok.contains(',') || rawTok.contains('.')) score += 12.0;
-      if (cleanedMisread != text) score += 10.0; // likely ₹ misread as R/F/T
+      if (effectiveTok.contains(',') || effectiveTok.contains('.')) score += 12.0;
+      if (strippedSpacedGlyph || strippedAttachedSeven) score += 10.0; // likely ₹ misread
+      if (consensusValues.contains(v)) score += 14.0;
       // Penalize bare integer 4-digit years even without separator if no strong signal
-      if (!rawTok.contains(',') && !rawTok.contains('.') && v >= 2020 && v <= 2035 && heightNorm < 0.7) {
+      if (!effectiveTok.contains(',') && !effectiveTok.contains('.') && v >= 2020 && v <= 2035 && heightNorm < 0.7) {
         score -= 45.0;
       }
       consider(v, score);

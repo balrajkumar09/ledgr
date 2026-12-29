@@ -3417,8 +3417,16 @@ class AppController extends ChangeNotifier {
     double amount,
   })> upcomingSipsThisMonth({DateTime? nowOverride}) {
     final now = nowOverride ?? DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final monthEnd = DateTime(now.year, now.month + 1, 0); // inclusive last day of calendar month
+    final finMonth = financialMonthForDate(now, monthStartDay, mode: monthStartMode);
+    final (cycleStart, cycleEndExclusive) =
+        monthCycleWindow(finMonth.year, finMonth.month, monthStartDay, mode: monthStartMode);
+    final cycleEndInclusive = cycleEndExclusive.subtract(const Duration(days: 1));
+    final calendarMonthEnd = DateTime(now.year, now.month + 1, 0);
+    // Cover the active financial cycle (e.g. Dec 30 -> Jan 27 for 2nd-last working day)
+    // and never stop before the calendar month end if the cycle starts mid-month.
+    final windowEnd = cycleEndInclusive.isAfter(calendarMonthEnd)
+        ? cycleEndInclusive
+        : calendarMonthEnd;
     final ruleById = {for (final r in recurringRules) r.id: r};
     final out = <({
       InvestmentSipPlan plan,
@@ -3443,10 +3451,10 @@ class AppController extends ChangeNotifier {
           : null;
       var cursor = DateTime(rule.nextDueDate.year, rule.nextDueDate.month, rule.nextDueDate.day);
       var guard = 0;
-      while (guard++ < 32) {
-        if (cursor.isAfter(monthEnd)) break;
+      while (guard++ < 64) {
+        if (cursor.isAfter(windowEnd)) break;
         if (endLimit != null && cursor.isAfter(endLimit)) break;
-        if (!cursor.isBefore(today)) {
+        if (!cursor.isBefore(cycleStart)) {
           out.add((
             plan: plan,
             rule: rule,

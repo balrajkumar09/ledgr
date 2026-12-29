@@ -149,6 +149,81 @@ void main() {
       expect(failed.statusWarning, isNotNull);
       expect(failed.statusWarning!.toLowerCase(), contains('failed'));
     });
+
+    test('fixes ML Kit reading ₹ symbol as 7 without breaking genuine 7 amounts', () {
+      // ₹1,250 misread as "71,250"
+      final d1 = parseReceiptOcr(
+        blocks: const [
+          OcrTextBlock(text: 'Payment Successful', height: 26),
+          OcrTextBlock(text: '71,250', height: 96),
+          OcrTextBlock(text: 'Paid to Swiggy', height: 26),
+        ],
+        accounts: accounts,
+        categories: categories,
+      );
+      expect(d1.amount, 1250);
+
+      // ₹500 misread as "7 500"
+      final d2 = parseReceiptOcr(
+        blocks: const [
+          OcrTextBlock(text: '7 500', height: 90),
+          OcrTextBlock(text: 'Paid to Chai Point', height: 24),
+        ],
+        accounts: accounts,
+        categories: categories,
+      );
+      expect(d2.amount, 500);
+
+      // ₹750 misread as "7750"
+      final d3 = parseReceiptOcr(
+        blocks: const [
+          OcrTextBlock(text: '7750', height: 92),
+        ],
+        accounts: accounts,
+        categories: categories,
+      );
+      expect(d3.amount, 750);
+
+      // ₹20 misread as "720"
+      final d4 = parseReceiptOcr(
+        blocks: const [
+          OcrTextBlock(text: '720', height: 92),
+        ],
+        accounts: accounts,
+        categories: categories,
+      );
+      expect(d4.amount, 20);
+
+      // Genuine 7,500 (dropped ₹) stays 7500
+      final d5 = parseReceiptOcr(
+        blocks: const [
+          OcrTextBlock(text: '7,500', height: 92),
+        ],
+        accounts: accounts,
+        categories: categories,
+      );
+      expect(d5.amount, 7500);
+
+      // Genuine 700 stays 700
+      final d6 = parseReceiptOcr(
+        blocks: const [
+          OcrTextBlock(text: '700', height: 92),
+        ],
+        accounts: accounts,
+        categories: categories,
+      );
+      expect(d6.amount, 700);
+
+      // Explicit ₹750 stays 750
+      final d7 = parseReceiptOcr(
+        blocks: const [
+          OcrTextBlock(text: '₹750', height: 92),
+        ],
+        accounts: accounts,
+        categories: categories,
+      );
+      expect(d7.amount, 750);
+    });
   });
 
   group('PendingDraft serialization & backup exclusion', () {
@@ -266,6 +341,105 @@ void main() {
       expect(alerts.first.requiredAmount, 2000);
       expect(alerts.first.currentBalance, 1500);
       expect(alerts.first.shortfall, 500);
+    });
+
+    test('includes all upcoming SIPs across secondLastWorkingDay cycle boundary and flags shortfall after spend', () {
+      final ctrl = AppController();
+      ctrl.monthStartMode = MonthStartMode.secondLastWorkingDay;
+      ctrl.accounts = [
+        const Account(
+          id: 'acc_bank',
+          name: 'HDFC Bank',
+          group: AccountGroup.bank,
+          balance: 9200, // spent below 15,000 needed for 2 Jan SIPs
+          colorValue: 0xFF1F6FEB,
+          iconName: 'account_balance',
+        ),
+        const Account(
+          id: 'acc_mf1',
+          name: 'Nifty 50 Index',
+          group: AccountGroup.investment,
+          balance: 50000,
+          colorValue: 0xFF1FD18B,
+          iconName: 'trending_up',
+        ),
+        const Account(
+          id: 'acc_mf2',
+          name: 'Midcap Fund',
+          group: AccountGroup.investment,
+          balance: 30000,
+          colorValue: 0xFF6EA8FE,
+          iconName: 'trending_up',
+        ),
+      ];
+      ctrl.recurringRules = [
+        RecurringRule(
+          id: 'r_jan5',
+          title: 'Nifty SIP',
+          type: TxnType.transfer,
+          amount: 10000,
+          accountId: 'acc_bank',
+          toAccountId: 'acc_mf1',
+          frequency: RecurringFrequency.monthly,
+          nextDueDate: DateTime(2027, 1, 5),
+          isActive: true,
+        ),
+        RecurringRule(
+          id: 'r_jan15',
+          title: 'Midcap SIP',
+          type: TxnType.transfer,
+          amount: 5000,
+          accountId: 'acc_bank',
+          toAccountId: 'acc_mf2',
+          frequency: RecurringFrequency.monthly,
+          nextDueDate: DateTime(2027, 1, 15),
+          isActive: true,
+        ),
+        RecurringRule(
+          id: 'r_feb5',
+          title: 'Next Cycle SIP',
+          type: TxnType.transfer,
+          amount: 10000,
+          accountId: 'acc_bank',
+          toAccountId: 'acc_mf1',
+          frequency: RecurringFrequency.monthly,
+          nextDueDate: DateTime(2027, 2, 5),
+          isActive: true,
+        ),
+      ];
+      ctrl.investmentSipPlans = [
+        InvestmentSipPlan(
+          id: 's1',
+          accountId: 'acc_mf1',
+          title: 'Nifty SIP',
+          recurringRuleId: 'r_jan5',
+          createdAt: DateTime(2026, 1, 1),
+        ),
+        InvestmentSipPlan(
+          id: 's2',
+          accountId: 'acc_mf2',
+          title: 'Midcap SIP',
+          recurringRuleId: 'r_jan15',
+          createdAt: DateTime(2026, 1, 1),
+        ),
+        InvestmentSipPlan(
+          id: 's3',
+          accountId: 'acc_mf1',
+          title: 'Next Cycle SIP',
+          recurringRuleId: 'r_feb5',
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      ];
+
+      final upcoming = ctrl.upcomingSipsThisMonth(nowOverride: DateTime(2026, 12, 30));
+      expect(upcoming.map((s) => s.plan.title).toList(), ['Nifty SIP', 'Midcap SIP']);
+
+      final alerts = ctrl.insufficientSipBalanceAlerts(nowOverride: DateTime(2026, 12, 30));
+      expect(alerts.length, 1);
+      expect(alerts.first.requiredAmount, 15000);
+      expect(alerts.first.currentBalance, 9200);
+      expect(alerts.first.shortfall, 5800);
+      expect(alerts.first.sips.length, 2);
     });
   });
 }

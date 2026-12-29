@@ -2068,7 +2068,14 @@ class _UpcomingSipsBannerState extends State<_UpcomingSipsBanner> {
 
     final accent = p.income;
     final totalAmt = sips.fold<double>(0, (s, x) => s + x.amount);
+    final uniqueFunds = sips.map((s) => s.fundAccount.id).toSet().length;
     final nextDue = sips.first.dueDate;
+    final lastDue = sips.last.dueDate;
+    final dateRangeText = sips.length == 1
+        ? DateFormat('d MMM').format(nextDue)
+        : (nextDue.month == lastDue.month && nextDue.year == lastDue.year
+            ? '${DateFormat('d').format(nextDue)}–${DateFormat('d MMM').format(lastDue)}'
+            : '${DateFormat('d MMM').format(nextDue)}–${DateFormat('d MMM').format(lastDue)}');
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -2091,16 +2098,7 @@ class _UpcomingSipsBannerState extends State<_UpcomingSipsBanner> {
               borderRadius: BorderRadius.circular(18),
               onTap: () {
                 HapticFeedback.selectionClick();
-                if (sips.length == 1) {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => AccountDetailScreen(ctrl: ctrl, accountId: sips.first.fundAccount.id),
-                    ),
-                  );
-                } else {
-                  setState(() => _expanded = !_expanded);
-                }
+                setState(() => _expanded = !_expanded);
               },
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(13, 11, 12, 11),
@@ -2122,17 +2120,15 @@ class _UpcomingSipsBannerState extends State<_UpcomingSipsBanner> {
                         children: [
                           Text(
                             sips.length == 1
-                                ? 'Upcoming SIP · ${sips.first.fundAccount.name}'
-                                : '${sips.length} Upcoming SIPs This Month',
+                                ? '1 Upcoming SIP This Month'
+                                : '${sips.length} Upcoming SIPs · $uniqueFunds ${uniqueFunds == 1 ? 'fund' : 'funds'}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(color: p.textPrimary, fontSize: 13, fontWeight: FontWeight.w800),
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            sips.length == 1
-                                ? '${ctrl.fmt(sips.first.amount)} from ${sips.first.sourceAccount.name} · ${DateFormat('d MMM').format(nextDue)}'
-                                : '${ctrl.fmt(totalAmt)} total · Next on ${DateFormat('d MMM').format(nextDue)}',
+                            '${ctrl.fmt(totalAmt)} total · $dateRangeText',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(color: p.textSecondary, fontSize: 11.2, fontWeight: FontWeight.w600),
@@ -2140,65 +2136,81 @@ class _UpcomingSipsBannerState extends State<_UpcomingSipsBanner> {
                         ],
                       ),
                     ),
-                    if (sips.length > 1)
-                      Icon(
-                        _expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-                        color: p.textTertiary,
-                        size: 20,
-                      )
-                    else
-                      Icon(Icons.chevron_right_rounded, color: p.textTertiary, size: 20),
+                    Icon(
+                      _expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                      color: p.textTertiary,
+                      size: 20,
+                    ),
                   ],
                 ),
               ),
             ),
-            if (_expanded && sips.length > 1) ...[
+            if (_expanded) ...[
               Divider(height: 1, color: accent.withValues(alpha: 0.22)),
               Padding(
                 padding: const EdgeInsets.fromLTRB(13, 8, 13, 10),
                 child: Column(
                   children: [
-                    for (final s in sips)
-                      InkWell(
-                        borderRadius: BorderRadius.circular(10),
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => AccountDetailScreen(ctrl: ctrl, accountId: s.fundAccount.id),
+                    for (int i = 0; i < sips.length; i++) ...[
+                      Builder(builder: (_) {
+                        final s = sips[i];
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => AccountDetailScreen(ctrl: ctrl, accountId: s.fundAccount.id),
+                            ),
                           ),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 5),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      s.plan.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(color: p.textPrimary, fontSize: 12, fontWeight: FontWeight.w700),
-                                    ),
-                                    Text(
-                                      '${s.sourceAccount.name} → ${s.fundAccount.name} · ${DateFormat('d MMM').format(s.dueDate)}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(color: p.textTertiary, fontSize: 10.6),
-                                    ),
-                                  ],
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 28,
+                                  height: 28,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: accent.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    DateFormat('d').format(s.dueDate),
+                                    style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w800),
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                ctrl.fmt(s.amount),
-                                style: TextStyle(color: accent, fontSize: 12.2, fontWeight: FontWeight.w800),
-                              ),
-                            ],
+                                const SizedBox(width: 9),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        s.plan.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(color: p.textPrimary, fontSize: 12.2, fontWeight: FontWeight.w700),
+                                      ),
+                                      Text(
+                                        '${s.sourceAccount.name} → ${s.fundAccount.name} · ${DateFormat('d MMM').format(s.dueDate)}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(color: p.textTertiary, fontSize: 10.6),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  ctrl.fmt(s.amount),
+                                  style: TextStyle(color: accent, fontSize: 12.2, fontWeight: FontWeight.w800),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                      ),
+                        );
+                      }),
+                      if (i != sips.length - 1) Divider(height: 1, color: p.border),
+                    ],
                   ],
                 ),
               ),
