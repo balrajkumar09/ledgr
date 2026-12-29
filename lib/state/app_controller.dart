@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/loan_models.dart';
 import '../models/models.dart';
 import '../services/biometric_service.dart';
 import '../services/category_migration.dart';
@@ -10,6 +11,7 @@ import '../services/database_service.dart';
 import '../services/formatters.dart';
 import '../services/insights_engine.dart';
 import '../services/ledgr_full_excel_service.dart';
+import '../services/loan_engine.dart';
 import '../services/money_manager_excel_service.dart';
 import '../services/money_manager_sqlite_service.dart';
 import '../services/widget_sync_service.dart';
@@ -61,6 +63,9 @@ class AppController extends ChangeNotifier {
 
   // Custom currencies / reward points (e.g. PTS @ 0.25 INR = 4 pts per ₹1)
   List<CustomCurrency> customCurrencies = [];
+
+  // Optional sidecar metadata for built-in Loan accounts (floating rate history, EMI, alerts)
+  Map<String, LoanMeta> loanMetaMap = {};
 
   // Remembered last-used AddTx defaults & Copy dialog selection
   TxnType lastTxType = TxnType.expense;
@@ -198,6 +203,19 @@ class AppController extends ChangeNotifier {
             .toList();
       } catch (_) {
         customCurrencies = [];
+      }
+    }
+
+    final loanRaw = p.getString('loan_meta_map');
+    if (loanRaw != null && loanRaw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(loanRaw) as Map<String, dynamic>;
+        loanMetaMap = decoded.map((k, v) => MapEntry(
+              k,
+              LoanMeta.fromJson(Map<String, dynamic>.from(v as Map)),
+            ));
+      } catch (_) {
+        loanMetaMap = {};
       }
     }
 
@@ -1143,6 +1161,73 @@ class AppController extends ChangeNotifier {
             splitFor: cardSplit,
             maxDaysLeft: maxDaysLeft,
           );
+
+  // ---- LOAN MANAGEMENT (optional sidecar metadata; core ledger stays untouched) ----
+  LoanMeta? loanMetaFor(String accountId) => loanMetaMap[accountId];
+
+  Future<void> saveLoanMeta(LoanMeta meta) async {
+    loanMetaMap[meta.accountId] = meta;
+    await _prefs?.setString(
+      'loan_meta_map',
+      jsonEncode(loanMetaMap.map((k, v) => MapEntry(k, v.toJson()))),
+    );
+    notifyListeners();
+  }
+
+  Future<void> deleteLoanMeta(String accountId) async {
+    loanMetaMap.remove(accountId);
+    await _prefs?.setString(
+      'loan_meta_map',
+      jsonEncode(loanMetaMap.map((k, v) => MapEntry(k, v.toJson()))),
+    );
+    notifyListeners();
+  }
+
+  Future<void> flipAccountBalancePositive(Account account) async {
+    if (account.balance >= 0) return;
+    await saveAccount(account.copyWith(balance: account.balance.abs()));
+  }
+
+  /// Finds the best existing expense category for loan interest (never creates duplicate categories).
+  String? defaultLoanInterestCategoryId() {
+    final exp = categories.where((c) => c.type == TxnType.expense).toList();
+    if (exp.isEmpty) return null;
+    for (final kw in const ['interest', 'loan', 'emi', 'fee', 'bank', 'bill', 'finance']) {
+      final match = exp.where((c) => c.name.toLowerCase().contains(kw)).firstOrNull;
+      if (match != null) return match.id;
+    }
+    return exp.first.id;
+  }
+
+  /// Active built-in Loan accounts with due alerts enabled, unpaid this cycle, and due within `alertDaysBefore` (or overdue).
+  List<({Account loan, double emiAmount, DateTime dueDate, int daysDelta, bool isOverdue, String statusText})>
+      urgentLoanAlerts({DateTime? nowOverride}) {
+    final out =
+        <({Account loan, double emiAmount, DateTime dueDate, int daysDelta, bool isOverdue, String statusText})>[];
+    for (final a in activeAccounts) {
+      if (a.customGroupKey != null || a.group != AccountGroup.loan) continue;
+      final meta = loanMetaMap[a.id];
+      if (meta == null || !meta.enableDueAlert) continue;
+      if (a.balance <= 0.01) continue;
+      final st = LoanEngine.emiDueStatus(
+        meta: meta,
+        accountTxns: transactionsForAccount(a.id),
+        nowOverride: nowOverride,
+      );
+      if (!st.paidThisCycle && (st.isOverdue || st.isDueSoon)) {
+        out.add((
+          loan: a,
+          emiAmount: meta.emiAmount,
+          dueDate: st.dueDate,
+          daysDelta: st.daysDelta,
+          isOverdue: st.isOverdue,
+          statusText: st.statusText,
+        ));
+      }
+    }
+    out.sort((a, b) => a.daysDelta.compareTo(b.daysDelta));
+    return out;
+  }
 
   /// Top N largest transactions for a given period and type (sorted descending by amount).
   List<Txn> topTransactionsForRange({
@@ -2298,6 +2383,7 @@ class AppController extends ChangeNotifier {
         'collapsed_account_groups': jsonEncode(collapsedAccountGroups.toList()),
         'custom_account_groups': jsonEncode(customAccountGroups.map((g) => g.toJson()).toList()),
         'custom_currencies': jsonEncode(customCurrencies.map((c) => c.toJson()).toList()),
+        'loan_meta_map': jsonEncode(loanMetaMap.map((k, v) => MapEntry(k, v.toJson()))),
         'managed_tags': jsonEncode(managedTags),
         'fixed_category_ids': jsonEncode(fixedCategoryIds.toList()),
         'auto_mark_recurring_fixed': autoMarkRecurringFixed ? '1' : '0',
@@ -2447,6 +2533,19 @@ class AppController extends ChangeNotifier {
         await p?.setString(
           'custom_currencies',
           jsonEncode(customCurrencies.map((c) => c.toJson()).toList()),
+        );
+      } catch (_) {}
+    }
+    if (s.containsKey('loan_meta_map')) {
+      try {
+        final decoded = jsonDecode(s['loan_meta_map']!) as Map<String, dynamic>;
+        loanMetaMap = decoded.map((k, v) => MapEntry(
+              k,
+              LoanMeta.fromJson(Map<String, dynamic>.from(v as Map)),
+            ));
+        await p?.setString(
+          'loan_meta_map',
+          jsonEncode(loanMetaMap.map((k, v) => MapEntry(k, v.toJson()))),
         );
       } catch (_) {}
     }

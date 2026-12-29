@@ -143,6 +143,7 @@ void main() {
               enabled: true,
               child: Scaffold(
                 body: LedgrGlassHeaderBar(
+                  useBackdrop: true,
                   child: Text('December 2026'),
                 ),
               ),

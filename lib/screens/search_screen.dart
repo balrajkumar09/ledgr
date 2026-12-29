@@ -99,6 +99,7 @@ class _SearchScreenState extends State<SearchScreen> {
             flexibleSpace: glassOn
                 ? const LedgrGlassHeaderBar(
                     showBottomHairline: false,
+                    useBackdrop: true,
                     child: SizedBox.expand(),
                   )
                 : null,

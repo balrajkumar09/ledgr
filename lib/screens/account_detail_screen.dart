@@ -11,6 +11,7 @@ import '../widgets/charts.dart';
 import '../widgets/confirm_delete.dart';
 import '../widgets/copy_date_dialog.dart';
 import '../widgets/expanded_bars_modal.dart';
+import '../widgets/loan_panel.dart';
 import '../widgets/motion.dart';
 import '../widgets/tx_row.dart';
 import 'account_form_sheet.dart';
@@ -1045,6 +1046,12 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                         ),
                       ),
                     ],
+                    if (account.group == AccountGroup.loan && account.customGroupKey == null)
+                      LoanSummaryPanel(
+                        ctrl: ctrl,
+                        account: account,
+                        accountTxns: allTxns,
+                      ),
                     const SizedBox(height: 8),
 
                     // Collapsible Scoped Last 30 Days Activity Bar Chart + Enlarge Modal

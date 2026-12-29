@@ -21,6 +21,11 @@ import 'more_screen.dart';
 enum _TxViewMode { daily, calendar, monthly, total, notes }
 
 const int _kMonthEpochPage = 12000;
+final DateFormat _kTxDdFmt = DateFormat('dd');
+final DateFormat _kTxMmmYyyyFmt = DateFormat('MMM yyyy');
+
+String _dayKey(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
 class TransactionsScreen extends StatefulWidget {
   const TransactionsScreen({
@@ -1481,6 +1486,202 @@ class _UrgentCardAlertsBannerState extends State<_UrgentCardAlertsBanner> {
   }
 }
 
+class _UrgentLoanAlertsBanner extends StatefulWidget {
+  const _UrgentLoanAlertsBanner({required this.ctrl});
+  final AppController ctrl;
+
+  @override
+  State<_UrgentLoanAlertsBanner> createState() => _UrgentLoanAlertsBannerState();
+}
+
+class _UrgentLoanAlertsBannerState extends State<_UrgentLoanAlertsBanner> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.p;
+    final ctrl = widget.ctrl;
+    final alerts = ctrl.urgentLoanAlerts();
+    if (alerts.isEmpty) return const SizedBox.shrink();
+
+    final hasOverdue = alerts.any((a) => a.isOverdue);
+    final accent = hasOverdue ? p.expense : p.transfer;
+    final totalEmi = alerts.fold<double>(0, (s, a) => s + a.emiAmount);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              accent.withValues(alpha: p.isDark ? 0.18 : 0.11),
+              accent.withValues(alpha: p.isDark ? 0.07 : 0.04),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: accent.withValues(alpha: 0.45), width: 1.1),
+        ),
+        child: Column(
+          children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(18),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                if (alerts.length == 1) {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => AccountDetailScreen(ctrl: ctrl, accountId: alerts.first.loan.id),
+                    ),
+                  );
+                } else {
+                  setState(() => _expanded = !_expanded);
+                }
+              },
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(13, 11, 12, 11),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: Icon(Icons.account_balance_rounded, color: accent, size: 19),
+                    ),
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            hasOverdue
+                                ? 'LOAN EMI OVERDUE (${alerts.length})'
+                                : 'UPCOMING LOAN EMI (${alerts.length})',
+                            style: microLabel(accent, size: 8.6, spacing: 1.1),
+                          ),
+                          const SizedBox(height: 1.5),
+                          Text(
+                            alerts.length == 1
+                                ? '${alerts.first.loan.name} · ${alerts.first.statusText}'
+                                : '${ctrl.fmt(totalEmi)} due across ${alerts.length} loans',
+                            style: numericStyle(
+                              color: p.textPrimary,
+                              size: 14,
+                              weight: FontWeight.w900,
+                              letterSpacing: -0.2,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 1.5),
+                          Text(
+                            alerts.length == 1
+                                ? 'EMI ${ctrl.fmt(alerts.first.emiAmount)} · Due ${DateFormat('d MMM').format(alerts.first.dueDate)}'
+                                : alerts.map((a) => '${a.loan.name} (${a.statusText})').join(', '),
+                            style: TextStyle(
+                              color: p.textSecondary,
+                              fontSize: 11.2,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (alerts.length > 1)
+                      AnimatedRotation(
+                        turns: _expanded ? 0.5 : 0.0,
+                        duration: const Duration(milliseconds: 200),
+                        child: Icon(Icons.keyboard_arrow_down_rounded, color: accent, size: 22),
+                      )
+                    else
+                      Icon(Icons.chevron_right_rounded, color: accent, size: 20),
+                  ],
+                ),
+              ),
+            ),
+            if (alerts.length > 1)
+              AnimatedSize(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                child: !_expanded
+                    ? const SizedBox(width: double.infinity, height: 0)
+                    : Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                        child: Column(
+                          children: [
+                            Divider(height: 1, color: accent.withValues(alpha: 0.25)),
+                            const SizedBox(height: 8),
+                            for (var i = 0; i < alerts.length; i++) ...[
+                              Builder(builder: (_) {
+                                final a = alerts[i];
+                                final col = a.isOverdue ? p.expense : p.transfer;
+                                return InkWell(
+                                  borderRadius: BorderRadius.circular(11),
+                                  onTap: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => AccountDetailScreen(ctrl: ctrl, accountId: a.loan.id),
+                                    ),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                a.loan.name,
+                                                style: TextStyle(color: p.textPrimary, fontSize: 12.6, fontWeight: FontWeight.w700),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                              Text(
+                                                'Due ${DateFormat('d MMM').format(a.dueDate)}',
+                                                style: TextStyle(color: p.textTertiary, fontSize: 10.2),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        Column(
+                                          crossAxisAlignment: CrossAxisAlignment.end,
+                                          children: [
+                                            Text(
+                                              ctrl.fmt(a.emiAmount),
+                                              style: numericStyle(color: p.textPrimary, size: 12.5, weight: FontWeight.w800),
+                                            ),
+                                            Text(
+                                              a.statusText,
+                                              style: TextStyle(color: col, fontSize: 10.4, fontWeight: FontWeight.w800),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              }),
+                              if (i != alerts.length - 1) Divider(height: 1, color: p.border),
+                            ],
+                          ],
+                        ),
+                      ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _DailyListView extends StatelessWidget {
   const _DailyListView({
     required this.ctrl,
@@ -1510,12 +1711,12 @@ class _DailyListView extends StatelessWidget {
     final allKeys = <String>{};
 
     for (final tx in txns) {
-      final k = DateFormat('yyyy-MM-dd').format(tx.date);
+      final k = _dayKey(tx.date);
       groupedTxns.putIfAbsent(k, () => []).add(tx);
       allKeys.add(k);
     }
     for (final n in monthNotes) {
-      final k = DateFormat('yyyy-MM-dd').format(n.createdAt);
+      final k = _dayKey(n.createdAt);
       groupedNotes.putIfAbsent(k, () => []).add(n);
       allKeys.add(k);
     }
@@ -1527,6 +1728,7 @@ class _DailyListView extends StatelessWidget {
           _BudgetAlertsBanner(ctrl: ctrl),
           _LowBalanceAlertsBanner(ctrl: ctrl),
           _UrgentCardAlertsBanner(ctrl: ctrl),
+          _UrgentLoanAlertsBanner(ctrl: ctrl),
           const SizedBox(height: 48),
           Center(
             child: Padding(
@@ -1560,15 +1762,19 @@ class _DailyListView extends StatelessWidget {
 
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(16, 2, 16, 128),
+      scrollCacheExtent: const ScrollCacheExtent.pixels(600),
       itemCount: keys.length + 1,
       itemBuilder: (context, rawIdx) {
         if (rawIdx == 0) {
-          return Column(
-            children: [
-              _BudgetAlertsBanner(ctrl: ctrl),
-              _LowBalanceAlertsBanner(ctrl: ctrl),
-              _UrgentCardAlertsBanner(ctrl: ctrl),
-            ],
+          return RepaintBoundary(
+            child: Column(
+              children: [
+                _BudgetAlertsBanner(ctrl: ctrl),
+                _LowBalanceAlertsBanner(ctrl: ctrl),
+                _UrgentCardAlertsBanner(ctrl: ctrl),
+                _UrgentLoanAlertsBanner(ctrl: ctrl),
+              ],
+            ),
           );
         }
         final idx = rawIdx - 1;
@@ -1578,7 +1784,8 @@ class _DailyListView extends StatelessWidget {
         final date = dayList.isNotEmpty ? dayList.first.date : dayNotes.first.createdAt;
         final totals = ctrl.totalsFor(dayList);
 
-        return Padding(
+        return RepaintBoundary(
+          child: Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: LedgrCard(
             padding: EdgeInsets.zero,
@@ -1609,7 +1816,7 @@ class _DailyListView extends StatelessWidget {
                           ),
                           alignment: Alignment.center,
                           child: Text(
-                            DateFormat('dd').format(date),
+                            _kTxDdFmt.format(date),
                             style: numericStyle(
                               color: isSameDay(date, DateTime.now()) ? p.accent : p.textPrimary,
                               size: 14.5,
@@ -1627,7 +1834,7 @@ class _DailyListView extends StatelessWidget {
                                 style: TextStyle(color: p.textPrimary, fontSize: 13, fontWeight: FontWeight.w700),
                               ),
                               Text(
-                                DateFormat('MMM yyyy').format(date),
+                                _kTxMmmYyyyFmt.format(date),
                                 style: TextStyle(color: p.textTertiary, fontSize: 10.5),
                               ),
                             ],
@@ -1728,6 +1935,7 @@ class _DailyListView extends StatelessWidget {
                 ],
               ),
             ),
+          ),
           ),
         );
       },

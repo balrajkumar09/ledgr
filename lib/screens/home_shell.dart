@@ -131,7 +131,9 @@ class _HomeShellState extends State<HomeShell> {
         extendBody: true,
         body: Stack(
           children: [
-            IndexedStack(index: _tab, children: screens),
+            RepaintBoundary(
+              child: IndexedStack(index: _tab, children: screens),
+            ),
 
           // Global 30-second Animated Clock Undo Bar (floats above bottom dock)
           ListenableBuilder(

@@ -184,6 +184,7 @@ class SlidingSegmentedPill<T> extends StatelessWidget {
     if (LedgrGlassScope.of(context)) {
       return GlassSegmentedControl(
         useOwnLayer: true,
+        quality: GlassQuality.standard,
         height: height,
         padding: EdgeInsets.all(padding - 1 > 1 ? padding - 1 : 2),
         borderRadius: height / 2,

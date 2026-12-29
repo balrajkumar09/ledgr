@@ -45,8 +45,9 @@ LiquidGlassSettings ledgrGlassSurfaceSettings(LedgrPalette p, {double? blur}) {
 }
 
 /// Reusable borderless frosted Liquid Glass surface for top bars and pinned headers.
-/// Uses [ProgressiveBlur] with a subtle translucent tint and ZERO outer border/hairline.
-/// Automatically falls back to the classic flat background when Liquid Glass is disabled.
+/// Set [useBackdrop] to `true` ONLY when scrolling content passes directly underneath
+/// the header; static Column headers use a zero-cost translucent surface so list scrolling
+/// stays silky smooth at 60/120 Hz on Android.
 class LedgrGlassHeaderBar extends StatelessWidget {
   const LedgrGlassHeaderBar({
     super.key,
@@ -54,12 +55,14 @@ class LedgrGlassHeaderBar extends StatelessWidget {
     this.padding = EdgeInsets.zero,
     this.borderRadius = 0,
     this.showBottomHairline = false,
+    this.useBackdrop = false,
   });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
   final double borderRadius;
   final bool showBottomHairline;
+  final bool useBackdrop;
 
   @override
   Widget build(BuildContext context) {
@@ -70,62 +73,60 @@ class LedgrGlassHeaderBar extends StatelessWidget {
     }
 
     final content = Padding(padding: padding, child: child);
-    final clipped = borderRadius > 0
-        ? ClipRRect(
-            borderRadius: BorderRadius.circular(borderRadius),
-            child: _buildBorderlessFrost(p, content),
-          )
-        : ClipRect(
-            child: _buildBorderlessFrost(p, content),
-          );
-    return clipped;
+    final inner = _buildBorderlessFrost(p, content);
+    if (!useBackdrop) return inner;
+    return borderRadius > 0
+        ? ClipRRect(borderRadius: BorderRadius.circular(borderRadius), child: inner)
+        : ClipRect(child: inner);
   }
 
   Widget _buildBorderlessFrost(LedgrPalette p, Widget content) {
     final topTint = p.isOled
-        ? const Color(0xCC000000)
-        : (p.isDark ? p.bg.withValues(alpha: 0.78) : p.bg.withValues(alpha: 0.84));
+        ? const Color(0xE6000000)
+        : (p.isDark ? p.bg.withValues(alpha: 0.88) : p.bg.withValues(alpha: 0.90));
     final bottomTint = p.isOled
-        ? const Color(0x99000000)
-        : (p.isDark ? p.bg.withValues(alpha: 0.58) : p.bg.withValues(alpha: 0.68));
+        ? const Color(0xCC000000)
+        : (p.isDark ? p.bg.withValues(alpha: 0.72) : p.bg.withValues(alpha: 0.78));
+    final tint = DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [topTint, bottomTint],
+        ),
+        border: showBottomHairline
+            ? Border(
+                bottom: BorderSide(
+                  color: p.isDark
+                      ? Colors.white.withValues(alpha: 0.08)
+                      : Colors.black.withValues(alpha: 0.05),
+                  width: 0.5,
+                ),
+              )
+            : null,
+      ),
+      child: content,
+    );
+
+    if (!useBackdrop) return tint;
     return Stack(
       children: [
         const Positioned.fill(
           child: ProgressiveBlur(
-            maxSigma: 18,
+            maxSigma: 14,
             direction: ProgressiveBlurDirection.topToBottom,
             falloff: 1.2,
           ),
         ),
-        Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [topTint, bottomTint],
-              ),
-              border: showBottomHairline
-                  ? Border(
-                      bottom: BorderSide(
-                        color: p.isDark
-                            ? Colors.white.withValues(alpha: 0.08)
-                            : Colors.black.withValues(alpha: 0.05),
-                        width: 0.5,
-                      ),
-                    )
-                  : null,
-            ),
-          ),
-        ),
-        content,
+        tint,
       ],
     );
   }
 }
 
 /// Compact square/circular icon button that upgrades to [GlassIconButton]
-/// when Liquid Glass is enabled and falls back cleanly when disabled.
+/// using the lightweight [GlassQuality.standard] tier (zero extra GPU backdrop readback
+/// on every scroll frame) when Liquid Glass is enabled.
 class LedgrGlassIconBtn extends StatelessWidget {
   const LedgrGlassIconBtn({
     super.key,
@@ -158,6 +159,7 @@ class LedgrGlassIconBtn extends StatelessWidget {
     if (glassOn) {
       final btn = GlassIconButton(
         useOwnLayer: true,
+        quality: GlassQuality.standard,
         size: size,
         iconSize: size * 0.52,
         shape: GlassIconButtonShape.roundedSquare,
