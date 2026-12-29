@@ -149,9 +149,9 @@ class _CalcKeypadState extends State<CalcKeypad> {
                     btn(label: '+', bg: opBg, fg: opFg, fontSize: 21),
                   ]),
                   Row(children: [
-                    btn(label: '.'),
-                    btn(label: '0'),
                     btn(label: '00', fontSize: 17),
+                    btn(label: '0'),
+                    btn(label: '.'),
                     btn(
                       label: '123',
                       bg: opBg,
@@ -246,9 +246,9 @@ class _CalcKeypadState extends State<CalcKeypad> {
                     ),
                   ]),
                   Row(children: [
-                    btn(label: '.'),
-                    btn(label: '0'),
                     btn(label: '00', fontSize: 18),
+                    btn(label: '0'),
+                    btn(label: '.'),
                     btn(
                       label: 'DONE',
                       bg: widget.accentColor,

@@ -14,6 +14,7 @@ Future<void> copyTransactionWithPrompt(
   required AppController ctrl,
   required Txn source,
   bool closeCurrentFirst = false,
+  double? alignFirstRowBottom,
 }) async {
   final p = context.p;
   final now = DateTime.now();
@@ -25,12 +26,40 @@ Future<void> copyTransactionWithPrompt(
     (i) => DateTime(now.year, now.month, now.day - i),
   );
 
+  // Height of everything BELOW the first row (Same Date / Today):
+  // 14 + ~12 label + 8 + ~62 strip + 12 + ~48 cancel + 12 bottom pad ≈ 168px.
+  // Subtracting that from the Copy button's distance from screen bottom aligns
+  // the Same Date / Today row directly over the Copy button's vertical position!
+  const double belowFirstRowHeight = 168.0;
+  final screenHeight = MediaQuery.of(context).size.height;
+  final bottomInset = MediaQuery.of(context).padding.bottom;
+  final double? floatBottomGap = alignFirstRowBottom != null
+      ? (alignFirstRowBottom - belowFirstRowHeight).clamp(bottomInset + 12, screenHeight * 0.48)
+      : null;
+
   final picked = await showModalBottomSheet<({String key, DateTime date})>(
     context: context,
-    backgroundColor: p.surface,
-    builder: (ctx) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
+    isScrollControlled: floatBottomGap != null,
+    backgroundColor: floatBottomGap != null ? Colors.transparent : p.surface,
+    builder: (ctx) {
+      final sheetCard = Container(
+        decoration: BoxDecoration(
+          color: p.surface,
+          borderRadius: floatBottomGap != null
+              ? BorderRadius.circular(26)
+              : const BorderRadius.vertical(top: Radius.circular(26)),
+          border: floatBottomGap != null ? Border.all(color: p.borderStrong) : null,
+          boxShadow: floatBottomGap != null
+              ? [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: p.isDark ? 0.55 : 0.16),
+                    blurRadius: 28,
+                    offset: const Offset(0, 10),
+                  ),
+                ]
+              : null,
+        ),
+        padding: EdgeInsets.fromLTRB(18, 12, 18, floatBottomGap != null ? 12 : 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -150,8 +179,16 @@ Future<void> copyTransactionWithPrompt(
             ),
           ],
         ),
-      ),
-    ),
+      );
+
+      if (floatBottomGap == null) {
+        return SafeArea(child: sheetCard);
+      }
+      return Padding(
+        padding: EdgeInsets.fromLTRB(12, 0, 12, floatBottomGap),
+        child: sheetCard,
+      );
+    },
   );
 
   if (picked == null || !context.mounted) return;

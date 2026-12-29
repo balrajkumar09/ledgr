@@ -14,7 +14,8 @@ import '../widgets/motion.dart';
 import '../widgets/tx_row.dart';
 import 'add_tx_sheet.dart';
 import 'budgets_sheet.dart';
-import 'search_screen.dart';
+import 'account_detail_screen.dart';
+import 'more_screen.dart';
 
 enum _TxViewMode { daily, calendar, monthly, total, notes }
 
@@ -363,7 +364,14 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   const SizedBox(width: 5),
                   // Privacy Eye
                   BouncyTap(
-                    onTap: ctrl.toggleHideBalances,
+                    onTap: () async {
+                      final res = await ctrl.toggleHideBalancesWithAuth();
+                      if (!res.toggled && res.error != null && context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(res.error!)),
+                        );
+                      }
+                    },
                     child: Container(
                       width: 34,
                       height: 34,
@@ -380,11 +388,11 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                     ),
                   ),
                   const SizedBox(width: 5),
-                  // Search Icon
+                  // Settings Gear Icon
                   BouncyTap(
                     onTap: () => Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (_) => SearchScreen(ctrl: ctrl)),
+                      MaterialPageRoute(builder: (_) => MoreScreen(ctrl: ctrl)),
                     ),
                     child: Container(
                       width: 34,
@@ -394,7 +402,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                         borderRadius: BorderRadius.circular(11),
                         border: Border.all(color: p.border),
                       ),
-                      child: Icon(Icons.search_rounded, color: p.textPrimary, size: 18),
+                      child: Icon(Icons.settings_outlined, color: p.textPrimary, size: 18),
                     ),
                   ),
                 ],
@@ -1110,6 +1118,399 @@ class _BudgetAlertsBannerState extends State<_BudgetAlertsBanner> {
   }
 }
 
+class _LowBalanceAlertsBanner extends StatefulWidget {
+  const _LowBalanceAlertsBanner({required this.ctrl});
+  final AppController ctrl;
+
+  @override
+  State<_LowBalanceAlertsBanner> createState() => _LowBalanceAlertsBannerState();
+}
+
+class _LowBalanceAlertsBannerState extends State<_LowBalanceAlertsBanner> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.p;
+    final ctrl = widget.ctrl;
+    final alerts = ctrl.lowBalanceAlerts();
+    if (alerts.isEmpty) return const SizedBox.shrink();
+
+    final accent = p.warning;
+    final totalShortfall = alerts.fold<double>(0, (s, a) => s + a.shortfall);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              accent.withValues(alpha: p.isDark ? 0.17 : 0.11),
+              accent.withValues(alpha: p.isDark ? 0.07 : 0.04),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: accent.withValues(alpha: 0.45), width: 1.1),
+        ),
+        child: Column(
+          children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(18),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                if (alerts.length == 1) {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => AccountDetailScreen(ctrl: ctrl, accountId: alerts.first.account.id),
+                    ),
+                  );
+                } else {
+                  setState(() => _expanded = !_expanded);
+                }
+              },
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(13, 11, 12, 11),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: Icon(Icons.account_balance_rounded, color: accent, size: 19),
+                    ),
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            alerts.length == 1
+                                ? 'MIN BALANCE ALERT'
+                                : 'MIN BALANCE ALERTS (${alerts.length})',
+                            style: microLabel(accent, size: 8.6, spacing: 1.1),
+                          ),
+                          const SizedBox(height: 1.5),
+                          Text(
+                            alerts.length == 1
+                                ? alerts.first.account.name
+                                : 'Need ${ctrl.fmt(totalShortfall)} across ${alerts.length} accounts',
+                            style: numericStyle(
+                              color: p.textPrimary,
+                              size: 14,
+                              weight: FontWeight.w900,
+                              letterSpacing: -0.2,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 1.5),
+                          Text(
+                            alerts.length == 1
+                                ? 'Bal ${ctrl.fmt(alerts.first.account.balance)} · Add ${ctrl.fmt(alerts.first.shortfall)} to reach ${ctrl.fmt(alerts.first.minBalance)}'
+                                : alerts.map((a) => '${a.account.name} (-${ctrl.fmt(a.shortfall)})').join(', '),
+                            style: TextStyle(
+                              color: p.textSecondary,
+                              fontSize: 11.2,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (alerts.length > 1)
+                      AnimatedRotation(
+                        turns: _expanded ? 0.5 : 0.0,
+                        duration: const Duration(milliseconds: 200),
+                        child: Icon(Icons.keyboard_arrow_down_rounded, color: accent, size: 22),
+                      )
+                    else
+                      Icon(Icons.chevron_right_rounded, color: accent, size: 20),
+                  ],
+                ),
+              ),
+            ),
+            if (alerts.length > 1)
+              AnimatedSize(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                child: !_expanded
+                    ? const SizedBox(width: double.infinity, height: 0)
+                    : Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                        child: Column(
+                          children: [
+                            Divider(height: 1, color: accent.withValues(alpha: 0.25)),
+                            const SizedBox(height: 8),
+                            for (var i = 0; i < alerts.length; i++) ...[
+                              Builder(builder: (_) {
+                                final a = alerts[i];
+                                final pct = (a.minBalance > 0 ? a.account.balance / a.minBalance : 0.0).clamp(0.0, 1.0);
+                                return InkWell(
+                                  borderRadius: BorderRadius.circular(11),
+                                  onTap: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => AccountDetailScreen(ctrl: ctrl, accountId: a.account.id),
+                                    ),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                a.account.name,
+                                                style: TextStyle(color: p.textPrimary, fontSize: 12.6, fontWeight: FontWeight.w700),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                            Text(
+                                              'Add ${ctrl.fmt(a.shortfall)}',
+                                              style: TextStyle(color: accent, fontSize: 10.8, fontWeight: FontWeight.w800),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 4),
+                                        ClipRRect(
+                                          borderRadius: BorderRadius.circular(3),
+                                          child: LinearProgressIndicator(
+                                            value: pct,
+                                            minHeight: 4.5,
+                                            backgroundColor: p.surfaceElevated,
+                                            valueColor: AlwaysStoppedAnimation(accent),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          'Current ${ctrl.fmt(a.account.balance)} · Required ${ctrl.fmt(a.minBalance)}',
+                                          style: TextStyle(color: p.textTertiary, fontSize: 10.2),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              }),
+                              if (i != alerts.length - 1) Divider(height: 1, color: p.border),
+                            ],
+                          ],
+                        ),
+                      ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _UrgentCardAlertsBanner extends StatefulWidget {
+  const _UrgentCardAlertsBanner({required this.ctrl});
+  final AppController ctrl;
+
+  @override
+  State<_UrgentCardAlertsBanner> createState() => _UrgentCardAlertsBannerState();
+}
+
+class _UrgentCardAlertsBannerState extends State<_UrgentCardAlertsBanner> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.p;
+    final ctrl = widget.ctrl;
+    final alerts = ctrl.urgentCardAlerts(maxDaysLeft: 5);
+    if (alerts.isEmpty) return const SizedBox.shrink();
+
+    final hasOverdue = alerts.any((a) => a.isOverdue);
+    final accent = hasOverdue ? p.expense : const Color(0xFFFF6B4A);
+    final totalBilled = alerts.fold<double>(0, (s, a) => s + a.billed);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              accent.withValues(alpha: p.isDark ? 0.19 : 0.12),
+              accent.withValues(alpha: p.isDark ? 0.08 : 0.04),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: accent.withValues(alpha: 0.48), width: 1.1),
+        ),
+        child: Column(
+          children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(18),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                if (alerts.length == 1) {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => AccountDetailScreen(ctrl: ctrl, accountId: alerts.first.card.id),
+                    ),
+                  );
+                } else {
+                  setState(() => _expanded = !_expanded);
+                }
+              },
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(13, 11, 12, 11),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: Icon(Icons.credit_card_rounded, color: accent, size: 19),
+                    ),
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            hasOverdue
+                                ? 'CARD BILL OVERDUE (${alerts.length})'
+                                : 'URGENT CARD DUE (${alerts.length})',
+                            style: microLabel(accent, size: 8.6, spacing: 1.1),
+                          ),
+                          const SizedBox(height: 1.5),
+                          Text(
+                            alerts.length == 1
+                                ? '${alerts.first.card.name} · ${alerts.first.statusText}'
+                                : '${ctrl.fmt(totalBilled)} due across ${alerts.length} cards',
+                            style: numericStyle(
+                              color: p.textPrimary,
+                              size: 14,
+                              weight: FontWeight.w900,
+                              letterSpacing: -0.2,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 1.5),
+                          Text(
+                            alerts.length == 1
+                                ? 'Billed ${ctrl.fmt(alerts.first.billed)} · Due ${DateFormat('d MMM').format(alerts.first.statementDue)} · Pay urgently'
+                                : alerts.map((a) => '${a.card.name} (${a.statusText})').join(', '),
+                            style: TextStyle(
+                              color: p.textSecondary,
+                              fontSize: 11.2,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (alerts.length > 1)
+                      AnimatedRotation(
+                        turns: _expanded ? 0.5 : 0.0,
+                        duration: const Duration(milliseconds: 200),
+                        child: Icon(Icons.keyboard_arrow_down_rounded, color: accent, size: 22),
+                      )
+                    else
+                      Icon(Icons.chevron_right_rounded, color: accent, size: 20),
+                  ],
+                ),
+              ),
+            ),
+            if (alerts.length > 1)
+              AnimatedSize(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                child: !_expanded
+                    ? const SizedBox(width: double.infinity, height: 0)
+                    : Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                        child: Column(
+                          children: [
+                            Divider(height: 1, color: accent.withValues(alpha: 0.25)),
+                            const SizedBox(height: 8),
+                            for (var i = 0; i < alerts.length; i++) ...[
+                              Builder(builder: (_) {
+                                final a = alerts[i];
+                                final col = a.isOverdue ? p.expense : const Color(0xFFFF6B4A);
+                                return InkWell(
+                                  borderRadius: BorderRadius.circular(11),
+                                  onTap: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => AccountDetailScreen(ctrl: ctrl, accountId: a.card.id),
+                                    ),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                a.card.name,
+                                                style: TextStyle(color: p.textPrimary, fontSize: 12.6, fontWeight: FontWeight.w700),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                              Text(
+                                                'Due ${DateFormat('d MMM').format(a.statementDue)}',
+                                                style: TextStyle(color: p.textTertiary, fontSize: 10.2),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        Column(
+                                          crossAxisAlignment: CrossAxisAlignment.end,
+                                          children: [
+                                            Text(
+                                              ctrl.fmt(a.billed),
+                                              style: numericStyle(color: p.textPrimary, size: 12.5, weight: FontWeight.w800),
+                                            ),
+                                            Text(
+                                              a.statusText,
+                                              style: TextStyle(color: col, fontSize: 10.4, fontWeight: FontWeight.w800),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              }),
+                              if (i != alerts.length - 1) Divider(height: 1, color: p.border),
+                            ],
+                          ],
+                        ),
+                      ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _DailyListView extends StatelessWidget {
   const _DailyListView({
     required this.ctrl,
@@ -1154,6 +1555,8 @@ class _DailyListView extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 2, 16, 128),
         children: [
           _BudgetAlertsBanner(ctrl: ctrl),
+          _LowBalanceAlertsBanner(ctrl: ctrl),
+          _UrgentCardAlertsBanner(ctrl: ctrl),
           const SizedBox(height: 48),
           Center(
             child: Padding(
@@ -1190,7 +1593,13 @@ class _DailyListView extends StatelessWidget {
       itemCount: keys.length + 1,
       itemBuilder: (context, rawIdx) {
         if (rawIdx == 0) {
-          return _BudgetAlertsBanner(ctrl: ctrl);
+          return Column(
+            children: [
+              _BudgetAlertsBanner(ctrl: ctrl),
+              _LowBalanceAlertsBanner(ctrl: ctrl),
+              _UrgentCardAlertsBanner(ctrl: ctrl),
+            ],
+          );
         }
         final idx = rawIdx - 1;
         final k = keys[idx];

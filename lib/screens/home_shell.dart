@@ -9,7 +9,6 @@ import '../models/models.dart';
 import 'accounts_screen.dart';
 import 'add_tx_sheet.dart';
 import 'insights_screen.dart';
-import 'more_screen.dart';
 import 'search_screen.dart';
 import 'stats_screen.dart';
 import 'transactions_screen.dart';
@@ -53,10 +52,10 @@ class _HomeShellState extends State<HomeShell> {
         showAddTxSheet(context, ctrl: widget.ctrl, initialType: TxnType.transfer);
       case 'open_stats':
         setState(() => _tab = 1);
-      case 'open_assets':
-        setState(() => _tab = 2);
       case 'open_insights':
-        setState(() => _tab = 3);
+        setState(() => _tab = 2);
+      case 'open_assets':
+        setState(() => _tab = 4);
     }
   }
 
@@ -83,9 +82,9 @@ class _HomeShellState extends State<HomeShell> {
           if (_statsSubTab != idx && mounted) setState(() => _statsSubTab = idx);
         },
       ),
-      AccountsScreen(ctrl: widget.ctrl, isVisible: _tab == 2),
-      InsightsScreen(ctrl: widget.ctrl, isVisible: _tab == 3),
-      MoreScreen(ctrl: widget.ctrl),
+      InsightsScreen(ctrl: widget.ctrl, isVisible: _tab == 2),
+      SearchScreen(ctrl: widget.ctrl, isEmbeddedTab: true),
+      AccountsScreen(ctrl: widget.ctrl, isVisible: _tab == 4),
     ];
     final bottomInset = MediaQuery.of(context).padding.bottom;
 
@@ -143,9 +142,8 @@ class _HomeShellState extends State<HomeShell> {
             },
           ),
 
-          // Floating bottom-right quick actions on Trans. tab:
-          // Mic is centered vertically over the 72px + button (dock right 16 + (-2) + 36 = 50px -> 50 - 24 = 26).
-          // Search sits cleanly beside Mic in the same one-handed thumb zone.
+          // Floating bottom-right Mic button on Trans. tab:
+          // Centered vertically over the 72px + button (dock right 16 + (-2) + 36 = 50px -> 50 - 24 = 26).
           if (_tab == 0)
             Positioned.fill(
               child: ListenableBuilder(
@@ -155,71 +153,38 @@ class _HomeShellState extends State<HomeShell> {
                   final bottomY = bottomInset + (hasUndo ? 156 : 94);
                   return Stack(
                     children: [
-                    AnimatedPositioned(
-                      duration: const Duration(milliseconds: 220),
-                      curve: Curves.easeOutCubic,
-                      right: 84,
-                      bottom: bottomY,
-                      child: BouncyTap(
-                        scaleFactor: 0.9,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(builder: (_) => SearchScreen(ctrl: widget.ctrl)),
-                          );
-                        },
-                        child: Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: p.surfaceElevated,
-                            border: Border.all(color: p.borderStrong, width: 1.4),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: p.isDark ? 0.5 : 0.14),
-                                blurRadius: 16,
-                                offset: const Offset(0, 6),
-                              ),
-                            ],
+                      AnimatedPositioned(
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
+                        right: 26,
+                        bottom: bottomY,
+                        child: BouncyTap(
+                          scaleFactor: 0.9,
+                          onTap: () {
+                            HapticFeedback.mediumImpact();
+                            showVoiceEntrySheet(context, ctrl: widget.ctrl);
+                          },
+                          child: Container(
+                            width: 48,
+                            height: 48,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: p.surfaceElevated,
+                              border: Border.all(color: p.accent.withValues(alpha: 0.65), width: 1.6),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: p.isDark ? 0.5 : 0.14),
+                                  blurRadius: 16,
+                                  offset: const Offset(0, 6),
+                                ),
+                              ],
+                            ),
+                            child: Icon(Icons.mic_rounded, color: p.accent, size: 22),
                           ),
-                          child: Icon(Icons.search_rounded, color: p.textPrimary, size: 22),
                         ),
                       ),
-                    ),
-                    AnimatedPositioned(
-                      duration: const Duration(milliseconds: 220),
-                      curve: Curves.easeOutCubic,
-                      right: 26,
-                      bottom: bottomY,
-                      child: BouncyTap(
-                        scaleFactor: 0.9,
-                        onTap: () {
-                          HapticFeedback.mediumImpact();
-                          showVoiceEntrySheet(context, ctrl: widget.ctrl);
-                        },
-                        child: Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: p.surfaceElevated,
-                            border: Border.all(color: p.accent.withValues(alpha: 0.65), width: 1.6),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: p.isDark ? 0.5 : 0.14),
-                                blurRadius: 16,
-                                offset: const Offset(0, 6),
-                              ),
-                            ],
-                          ),
-                          child: Icon(Icons.mic_rounded, color: p.accent, size: 22),
-                        ),
-                      ),
-                    ),
-                  ],
-                );
+                    ],
+                  );
                 },
               ),
             ),
@@ -254,9 +219,9 @@ class _HomeShellState extends State<HomeShell> {
                       children: [
                         _dockItem(p, 0, Icons.receipt_long_rounded, 'Trans.'),
                         _dockItem(p, 1, Icons.donut_large_rounded, 'Stats'),
-                        _dockItem(p, 2, Icons.account_balance_wallet_rounded, 'Assets'),
-                        _dockItem(p, 3, Icons.insights_rounded, 'Insights'),
-                        _dockItem(p, 4, Icons.grid_view_rounded, 'More'),
+                        _dockItem(p, 2, Icons.insights_rounded, 'Insights'),
+                        _dockItem(p, 3, Icons.search_rounded, 'Search'),
+                        _dockItem(p, 4, Icons.account_balance_wallet_rounded, 'Assets'),
                       ],
                     ),
                   ),

@@ -9,10 +9,16 @@ import '../widgets/filter_sheet.dart';
 import '../widgets/motion.dart';
 import '../widgets/tx_row.dart';
 import 'add_tx_sheet.dart';
+import 'more_screen.dart';
 
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key, required this.ctrl});
+  const SearchScreen({
+    super.key,
+    required this.ctrl,
+    this.isEmbeddedTab = false,
+  });
   final AppController ctrl;
+  final bool isEmbeddedTab;
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
@@ -72,15 +78,23 @@ class _SearchScreenState extends State<SearchScreen> {
         return Scaffold(
           backgroundColor: p.bg,
           appBar: AppBar(
-            titleSpacing: 0,
+            automaticallyImplyLeading: !widget.isEmbeddedTab,
+            titleSpacing: widget.isEmbeddedTab ? 16 : 0,
             title: TextField(
               controller: _queryCtrl,
-              autofocus: true,
+              autofocus: !widget.isEmbeddedTab,
+              textCapitalization: TextCapitalization.sentences,
               onChanged: (_) => setState(() {}),
               style: TextStyle(color: p.textPrimary, fontSize: 16),
               decoration: InputDecoration(
                 hintText: 'Search notes, categories, amounts...',
                 hintStyle: TextStyle(color: p.textTertiary),
+                prefixIcon: widget.isEmbeddedTab
+                    ? Icon(Icons.search_rounded, color: p.textTertiary, size: 20)
+                    : null,
+                prefixIconConstraints: widget.isEmbeddedTab
+                    ? const BoxConstraints(minWidth: 32, minHeight: 24)
+                    : null,
                 border: InputBorder.none,
               ),
             ),
@@ -118,6 +132,14 @@ class _SearchScreenState extends State<SearchScreen> {
                       ),
                     ),
                 ],
+              ),
+              IconButton(
+                tooltip: 'Settings',
+                icon: Icon(Icons.settings_outlined, color: p.textSecondary, size: 21),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => MoreScreen(ctrl: widget.ctrl)),
+                ),
               ),
             ],
           ),
@@ -240,7 +262,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 child: list.isEmpty
                     ? Center(child: Text('No matching entries.', style: TextStyle(color: p.textSecondary)))
                     : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(0, 4, 0, 32),
+                        padding: EdgeInsets.fromLTRB(0, 4, 0, widget.isEmbeddedTab ? 128 : 32),
                         itemCount: list.length,
                         separatorBuilder: (_, _) => Divider(height: 1, indent: 70, endIndent: 16, color: p.border),
                         itemBuilder: (_, i) {

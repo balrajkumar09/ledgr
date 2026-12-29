@@ -78,23 +78,43 @@ class _MoreScreenState extends State<MoreScreen> {
       orElse: () => kDefaultCurrencies.first,
     );
 
+    final canPop = Navigator.canPop(context);
     return Scaffold(
       backgroundColor: p.bg,
+      appBar: canPop
+          ? AppBar(
+              title: Text(
+                'Settings',
+                style: TextStyle(
+                  color: p.textPrimary,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.4,
+                ),
+              ),
+              backgroundColor: p.bg,
+              surfaceTintColor: Colors.transparent,
+              elevation: 0,
+            )
+          : null,
       body: SafeArea(
+        top: !canPop,
         bottom: false,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 128),
+          padding: EdgeInsets.fromLTRB(16, canPop ? 6 : 12, 16, canPop ? 40 : 128),
           children: [
-            Text(
-              'More',
-              style: TextStyle(
-                color: p.textPrimary,
-                fontSize: 24,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.5,
+            if (!canPop) ...[
+              Text(
+                'Settings',
+                style: TextStyle(
+                  color: p.textPrimary,
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.5,
+                ),
               ),
-            ),
-            const SizedBox(height: 14),
+              const SizedBox(height: 14),
+            ],
 
             // Brand / Theme Hero Card (with OLED Black!)
             LedgrCard(
@@ -320,7 +340,14 @@ class _MoreScreenState extends State<MoreScreen> {
                     subtitle: Text('Mask amounts across app & widgets', style: TextStyle(color: p.textTertiary, fontSize: 11.5)),
                     value: ctrl.hideBalances,
                     activeThumbColor: p.accent,
-                    onChanged: (_) => ctrl.toggleHideBalances(),
+                    onChanged: (_) async {
+                      final res = await ctrl.toggleHideBalancesWithAuth();
+                      if (!res.toggled && res.error != null && context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(res.error!)),
+                        );
+                      }
+                    },
                   ),
                 ],
               ),
@@ -590,7 +617,7 @@ class _MoreScreenState extends State<MoreScreen> {
             const SizedBox(height: 20),
             Center(
               child: Text(
-                'LEDGR v1.23.0 · VOICE & UX POLISH',
+                'LEDGR v1.24.0 · ALERTS & UX POLISH',
                 style: microLabel(p.textTertiary, size: 9.5, spacing: 1.5),
               ),
             ),

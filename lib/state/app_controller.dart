@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/models.dart';
+import '../services/biometric_service.dart';
 import '../services/category_migration.dart';
 import '../services/database_service.dart';
 import '../services/formatters.dart';
@@ -543,6 +544,21 @@ class AppController extends ChangeNotifier {
     _syncWidgets();
   }
 
+  /// Toggles privacy mode. Turning privacy ON hides numbers immediately.
+  /// Turning privacy OFF when biometric lock is enabled requires authentication first.
+  Future<({bool toggled, String? error})> toggleHideBalancesWithAuth() async {
+    if (hideBalances && biometricEnabled) {
+      final res = await BiometricService.instance.authenticate(
+        reason: 'Verify Face Unlock or Fingerprint to reveal balances',
+      );
+      if (!res.success) {
+        return (toggled: false, error: res.error ?? 'Authentication required to show balances');
+      }
+    }
+    await toggleHideBalances();
+    return (toggled: true, error: null);
+  }
+
   Future<void> setHapticsEnabled(bool val) async {
     hapticsEnabled = val;
     await _prefs?.setBool('haptics', val);
@@ -1009,6 +1025,77 @@ class AppController extends ChangeNotifier {
     return alerts;
   }
 
+  /// Pure helper returning active non-liability accounts whose balance dropped below `minBalance`.
+  static List<({Account account, double minBalance, double shortfall})>
+      computeLowBalanceAlerts(List<Account> accounts) {
+    final out = <({Account account, double minBalance, double shortfall})>[];
+    for (final a in accounts) {
+      if (a.isDisabled) continue;
+      final isLiab = a.group.isLiability && a.customGroupKey == null;
+      if (isLiab) continue;
+      final minBal = a.minBalance;
+      if (minBal == null || minBal <= 0) continue;
+      if (a.balance < minBal - 0.005) {
+        out.add((
+          account: a,
+          minBalance: minBal,
+          shortfall: minBal - a.balance,
+        ));
+      }
+    }
+    out.sort((a, b) => b.shortfall.compareTo(a.shortfall));
+    return out;
+  }
+
+  /// Active non-liability accounts currently below their configured minimum balance.
+  List<({Account account, double minBalance, double shortfall})> lowBalanceAlerts() =>
+      computeLowBalanceAlerts(activeAccounts);
+
+  /// Pure helper returning active credit cards with billed amount due in [maxDaysLeft] days or fewer (including overdue).
+  static List<({Account card, double billed, String statusText, bool isOverdue, int daysDelta, DateTime statementDue})>
+      computeUrgentCardAlerts({
+    required List<Account> accounts,
+    required ({
+      double billed,
+      double unbilled,
+      DateTime lastBillDate,
+      DateTime nextBillDate,
+      DateTime nextDue,
+    }) Function(Account card) splitFor,
+    int maxDaysLeft = 5,
+    DateTime? nowOverride,
+  }) {
+    final out =
+        <({Account card, double billed, String statusText, bool isOverdue, int daysDelta, DateTime statementDue})>[];
+    for (final c in accounts) {
+      if (c.isDisabled) continue;
+      if (c.customGroupKey != null || c.group != AccountGroup.creditCard) continue;
+      final split = splitFor(c);
+      if (split.billed <= 0.005) continue;
+      final st = creditCardStatusInfo(card: c, split: split, nowOverride: nowOverride);
+      if (st.daysDelta <= maxDaysLeft) {
+        out.add((
+          card: c,
+          billed: split.billed,
+          statusText: st.pillText,
+          isOverdue: st.isOverdue,
+          daysDelta: st.daysDelta,
+          statementDue: st.statementDue,
+        ));
+      }
+    }
+    out.sort((a, b) => a.daysDelta.compareTo(b.daysDelta));
+    return out;
+  }
+
+  /// Credit cards with unpaid billed amount due within 5 days (or already overdue).
+  List<({Account card, double billed, String statusText, bool isOverdue, int daysDelta, DateTime statementDue})>
+      urgentCardAlerts({int maxDaysLeft = 5}) => computeUrgentCardAlerts(
+            accounts: activeAccounts,
+            splitFor: cardSplit,
+            maxDaysLeft: maxDaysLeft,
+          );
+
   /// Top N largest transactions for a given period and type (sorted descending by amount).
   List<Txn> topTransactionsForRange({
     required DateTime start,
@@ -1374,13 +1461,13 @@ class AppController extends ChangeNotifier {
   }
 
   void requestResetTransToToday() {
-    selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
+    selectedMonth = currentFinancialMonth;
     transResetTick++;
     notifyListeners();
   }
 
   void requestResetStatsToToday() {
-    selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
+    selectedMonth = currentFinancialMonth;
     statsResetTick++;
     notifyListeners();
   }

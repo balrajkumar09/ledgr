@@ -266,6 +266,7 @@ class Account {
     this.openingBalance = 0,
     this.lastVerifiedAt,
     this.verifyValidDays,
+    this.minBalance,
     this.note,
     this.sortOrder = 0,
     this.skinIndex = 0,
@@ -297,6 +298,8 @@ class Account {
   final DateTime? lastVerifiedAt;
   /// Optional per-account validity override (days); null uses global setting (default 6).
   final int? verifyValidDays;
+  /// Optional minimum balance threshold; triggers a home-page alert if balance drops below this value.
+  final double? minBalance;
   final String? note;
   final int sortOrder;
   final int skinIndex;
@@ -365,6 +368,8 @@ class Account {
     bool clearLastVerifiedAt = false,
     int? verifyValidDays,
     bool clearVerifyValidDays = false,
+    double? minBalance,
+    bool clearMinBalance = false,
     String? note,
     int? sortOrder,
     int? skinIndex,
@@ -389,6 +394,7 @@ class Account {
       openingBalance: openingBalance ?? this.openingBalance,
       lastVerifiedAt: clearLastVerifiedAt ? null : (lastVerifiedAt ?? this.lastVerifiedAt),
       verifyValidDays: clearVerifyValidDays ? null : (verifyValidDays ?? this.verifyValidDays),
+      minBalance: clearMinBalance ? null : (minBalance ?? this.minBalance),
       note: note ?? this.note,
       sortOrder: sortOrder ?? this.sortOrder,
       skinIndex: skinIndex ?? this.skinIndex,
@@ -414,6 +420,7 @@ class Account {
         'opening_balance': openingBalance,
         'last_verified_at_ms': lastVerifiedAt?.millisecondsSinceEpoch,
         'verify_valid_days': verifyValidDays,
+        'min_balance': minBalance,
         'note': note,
         'sort_order': sortOrder,
         'skin_index': skinIndex,
@@ -448,6 +455,7 @@ class Account {
       openingBalance: (m['opening_balance'] as num?)?.toDouble() ?? 0,
       lastVerifiedAt: lvMs != null && lvMs > 0 ? DateTime.fromMillisecondsSinceEpoch(lvMs) : null,
       verifyValidDays: m['verify_valid_days'] as int?,
+      minBalance: (m['min_balance'] as num?)?.toDouble(),
       note: m['note'] as String?,
       sortOrder: (m['sort_order'] as int?) ?? 0,
       skinIndex: (m['skin_index'] as int?) ?? 0,

@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import '../models/models.dart';
+import '../services/formatters.dart';
 import '../state/app_controller.dart';
 import '../theme/ledgr_theme.dart';
 import '../widgets/category_icon.dart';
@@ -11,6 +12,7 @@ import '../widgets/tx_row.dart';
 import 'add_tx_sheet.dart';
 import 'budgets_sheet.dart';
 import 'category_detail_screen.dart';
+import 'more_screen.dart';
 
 enum _StatsMode { expense, income, budget }
 enum _StatsPeriod { weekly, monthly, yearly }
@@ -88,11 +90,11 @@ class _StatsScreenState extends State<StatsScreen> {
   }
 
   void _resetToTodayPage() {
-    final today = DateTime.now();
+    final todayFm = widget.ctrl.currentFinancialMonth;
     final target = switch (_period) {
       _StatsPeriod.weekly => _kStatsEpochPage,
-      _StatsPeriod.monthly => _kStatsEpochPage + (today.year - _baseMonth.year) * 12 + (today.month - _baseMonth.month),
-      _StatsPeriod.yearly => _kStatsEpochPage + (today.year - _baseMonth.year),
+      _StatsPeriod.monthly => _kStatsEpochPage + (todayFm.year - _baseMonth.year) * 12 + (todayFm.month - _baseMonth.month),
+      _StatsPeriod.yearly => _kStatsEpochPage + (todayFm.year - _baseMonth.year),
     };
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -199,6 +201,19 @@ class _StatsScreenState extends State<StatsScreen> {
                       child: Icon(Icons.chevron_right_rounded, color: p.textPrimary, size: 20),
                     ),
                   ),
+                  const SizedBox(width: 6),
+                  BouncyTap(
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => MoreScreen(ctrl: ctrl)),
+                    ),
+                    child: Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(11), border: Border.all(color: p.border)),
+                      child: Icon(Icons.settings_outlined, color: p.textSecondary, size: 18),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -262,12 +277,16 @@ class _StatsScreenState extends State<StatsScreen> {
                   if (_mode == _StatsMode.budget) {
                     return _BudgetsPanel(ctrl: ctrl);
                   }
+                  final labeledMonth = _period == _StatsPeriod.weekly
+                      ? financialMonthForDate(pageDate, ctrl.monthStartDay, mode: ctrl.monthStartMode)
+                      : DateTime(pageDate.year, pageDate.month);
                   return _ChartPanel(
                     ctrl: ctrl,
                     txns: scopedTxns,
                     prevTxns: prevTxns,
                     start: start,
                     end: end,
+                    labeledMonth: labeledMonth,
                     type: _mode == _StatsMode.income ? TxnType.income : TxnType.expense,
                     selectedSliceId: _selectedSliceId,
                     onSelectSlice: (id) => setState(() => _selectedSliceId = id),
@@ -290,6 +309,7 @@ class _ChartPanel extends StatelessWidget {
     required this.prevTxns,
     required this.start,
     required this.end,
+    required this.labeledMonth,
     required this.type,
     required this.selectedSliceId,
     required this.onSelectSlice,
@@ -301,6 +321,7 @@ class _ChartPanel extends StatelessWidget {
   final List<Txn> prevTxns;
   final DateTime start;
   final DateTime end;
+  final DateTime labeledMonth;
   final TxnType type;
   final String? selectedSliceId;
   final ValueChanged<String?> onSelectSlice;
@@ -518,7 +539,7 @@ class _ChartPanel extends StatelessWidget {
           ctrl: ctrl,
           categoryId: catId,
           type: type,
-          initialMonth: DateTime(start.year, start.month),
+          initialMonth: DateTime(labeledMonth.year, labeledMonth.month),
         ),
       ),
     );

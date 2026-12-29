@@ -7,6 +7,7 @@ import '../theme/ledgr_theme.dart';
 import '../widgets/brand_logos.dart';
 import '../widgets/motion.dart';
 import 'account_detail_screen.dart';
+import 'more_screen.dart';
 import 'account_form_sheet.dart';
 import 'add_tx_sheet.dart';
 
@@ -177,7 +178,14 @@ class _AccountsScreenState extends State<AccountsScreen> {
                         ),
                         const SizedBox(width: 6),
                         BouncyTap(
-                          onTap: ctrl.toggleHideBalances,
+                          onTap: () async {
+                            final res = await ctrl.toggleHideBalancesWithAuth();
+                            if (!res.toggled && res.error != null && context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(res.error!)),
+                              );
+                            }
+                          },
                           child: Container(
                             width: 36,
                             height: 36,
@@ -197,7 +205,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
                         BouncyTap(
                           onTap: () => showAccountFormSheet(context, ctrl: ctrl),
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
                             decoration: BoxDecoration(
                               color: p.accent,
                               borderRadius: BorderRadius.circular(12),
@@ -212,6 +220,23 @@ class _AccountsScreenState extends State<AccountsScreen> {
                                 ),
                               ],
                             ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        BouncyTap(
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => MoreScreen(ctrl: ctrl)),
+                          ),
+                          child: Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: p.surface,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: p.border),
+                            ),
+                            child: Icon(Icons.settings_outlined, color: p.textSecondary, size: 18),
                           ),
                         ),
                       ],

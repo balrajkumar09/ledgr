@@ -19,7 +19,7 @@ class DatabaseService {
     final path = p.join(dbPath, 'ledgr_v1.db');
     _db = await openDatabase(
       path,
-      version: 9,
+      version: 10,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
@@ -95,6 +95,11 @@ class DatabaseService {
         } catch (_) {}
       }
     }
+    if (oldVersion < 10) {
+      try {
+        await db.execute('ALTER TABLE accounts ADD COLUMN min_balance REAL');
+      } catch (_) {}
+    }
   }
 
   Future<void> _onCreate(Database db, int version) async {
@@ -118,6 +123,7 @@ class DatabaseService {
         opening_balance REAL NOT NULL DEFAULT 0,
         last_verified_at_ms INTEGER,
         verify_valid_days INTEGER,
+        min_balance REAL,
         note TEXT,
         sort_order INTEGER NOT NULL DEFAULT 0,
         skin_index INTEGER NOT NULL DEFAULT 0
@@ -1135,7 +1141,7 @@ class DatabaseService {
 
     final out = await openDatabase(
       outputPath,
-      version: 9,
+      version: 10,
       onCreate: (target, version) async {
         await target.execute('''
           CREATE TABLE accounts (
@@ -1157,6 +1163,7 @@ class DatabaseService {
             opening_balance REAL NOT NULL DEFAULT 0,
             last_verified_at_ms INTEGER,
             verify_valid_days INTEGER,
+            min_balance REAL,
             note TEXT,
             sort_order INTEGER NOT NULL DEFAULT 0,
             skin_index INTEGER NOT NULL DEFAULT 0

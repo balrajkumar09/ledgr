@@ -39,6 +39,7 @@ class _AccountFormSheetState extends State<_AccountFormSheet> {
   late final TextEditingController _billDayCtrl;
   late final TextEditingController _dueDayCtrl;
   late final TextEditingController _verifyDaysCtrl;
+  late final TextEditingController _minBalCtrl;
 
   late String _selectedGroupKey; // built-in name or 'custom:<id>'
   late String _currency;
@@ -65,6 +66,11 @@ class _AccountFormSheetState extends State<_AccountFormSheet> {
     _billDayCtrl = TextEditingController(text: e?.billingDay?.toString() ?? '15');
     _dueDayCtrl = TextEditingController(text: e?.paymentDueDay?.toString() ?? '5');
     _verifyDaysCtrl = TextEditingController(text: e?.verifyValidDays?.toString() ?? '');
+    _minBalCtrl = TextEditingController(
+      text: (e?.minBalance != null && e!.minBalance! > 0)
+          ? e.minBalance!.toStringAsFixed(e.minBalance == e.minBalance!.roundToDouble() ? 0 : 2)
+          : '',
+    );
     _selectedGroupKey = e?.groupKey ?? AccountGroup.bank.name;
     _currency = e?.currency ?? widget.ctrl.primaryCurrency;
     _colorValue = e?.colorValue ?? kAccentColors[1];
@@ -85,6 +91,7 @@ class _AccountFormSheetState extends State<_AccountFormSheet> {
     _billDayCtrl.dispose();
     _dueDayCtrl.dispose();
     _verifyDaysCtrl.dispose();
+    _minBalCtrl.dispose();
     super.dispose();
   }
 
@@ -101,6 +108,7 @@ class _AccountFormSheetState extends State<_AccountFormSheet> {
         ? AccountGroup.other
         : AccountGroup.values.firstWhere((g) => g.name == _selectedGroupKey, orElse: () => AccountGroup.other);
     final isCard = !isCustom && group == AccountGroup.creditCard;
+    final isLiab = widget.ctrl.isGroupLiability(_selectedGroupKey);
     final supportsVerify = !isCustom && (group == AccountGroup.bank || group == AccountGroup.wallet);
 
     final balance = double.tryParse(_balCtrl.text.trim()) ?? 0;
@@ -108,6 +116,8 @@ class _AccountFormSheetState extends State<_AccountFormSheet> {
     final billDay = int.tryParse(_billDayCtrl.text.trim());
     final dueDay = int.tryParse(_dueDayCtrl.text.trim());
     final verifyDaysRaw = int.tryParse(_verifyDaysCtrl.text.trim());
+    final minBalRaw = double.tryParse(_minBalCtrl.text.trim());
+    final minBal = (!isLiab && minBalRaw != null && minBalRaw > 0) ? minBalRaw : null;
 
     final acc = Account(
       id: widget.existing?.id ?? generateId('acc'),
@@ -131,6 +141,7 @@ class _AccountFormSheetState extends State<_AccountFormSheet> {
       verifyValidDays: supportsVerify && verifyDaysRaw != null && verifyDaysRaw >= 1
           ? verifyDaysRaw.clamp(1, 365)
           : null,
+      minBalance: minBal,
       note: widget.existing?.note,
       skinIndex: _skinIndex,
       sortOrder: widget.existing?.sortOrder ?? widget.ctrl.accounts.length,
@@ -550,6 +561,15 @@ class _AccountFormSheetState extends State<_AccountFormSheet> {
                     );
                   }).toList(),
                 ),
+                if (!isLiab) ...[
+                  const SizedBox(height: 12),
+                  _input(
+                    p,
+                    _minBalCtrl,
+                    'Minimum balance to maintain (blank = no alert)',
+                    keyboard: const TextInputType.numberWithOptions(decimal: true),
+                  ),
+                ],
                 if (!isCustom && (_selectedGroupKey == AccountGroup.bank.name || _selectedGroupKey == AccountGroup.wallet.name)) ...[
                   const SizedBox(height: 12),
                   _input(

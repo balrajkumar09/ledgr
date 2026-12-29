@@ -112,6 +112,7 @@ class _AddTxSheetState extends State<AddTxSheet> {
   final FocusNode _noteFocus = FocusNode();
   final FocusNode _descFocus = FocusNode();
   final LayerLink _noteLayerLink = LayerLink();
+  final GlobalKey _copyBtnKey = GlobalKey();
   OverlayEntry? _noteOverlay;
   List<String> _noteSuggestions = const [];
 
@@ -1165,6 +1166,7 @@ class _AddTxSheetState extends State<AddTxSheet> {
                         TextField(
                           controller: _noteTitleCtrl,
                           autofocus: true,
+                          textCapitalization: TextCapitalization.sentences,
                           style: TextStyle(color: p.textPrimary, fontSize: 15.5, fontWeight: FontWeight.w700),
                           decoration: InputDecoration(
                             labelText: 'Note title',
@@ -1177,6 +1179,7 @@ class _AddTxSheetState extends State<AddTxSheet> {
                         TextField(
                           controller: _noteBodyCtrl,
                           maxLines: 5,
+                          textCapitalization: TextCapitalization.sentences,
                           style: TextStyle(color: p.textSecondary, fontSize: 13.8, height: 1.45),
                           decoration: InputDecoration(
                             hintText: 'Write split details, reminder, or daily note...',
@@ -1313,6 +1316,7 @@ class _AddTxSheetState extends State<AddTxSheet> {
                           child: TextField(
                             controller: _noteCtrl,
                             focusNode: _noteFocus,
+                            textCapitalization: TextCapitalization.sentences,
                             textInputAction: TextInputAction.next,
                             onSubmitted: (_) {
                               _removeNoteOverlay();
@@ -1360,6 +1364,7 @@ class _AddTxSheetState extends State<AddTxSheet> {
                               child: TextField(
                                 controller: _descCtrl,
                                 focusNode: _descFocus,
+                                textCapitalization: TextCapitalization.sentences,
                                 textInputAction: TextInputAction.done,
                                 onSubmitted: (_) => FocusScope.of(context).unfocus(),
                                 onTap: () {
@@ -1709,46 +1714,11 @@ class _AddTxSheetState extends State<AddTxSheet> {
     );
   }
 
-  /// Thumb-reachable Edit row: Copy | Delete | Save (all on one compact horizontal row).
+  /// Thumb-reachable Edit row: Delete | Copy | Save (all on one compact horizontal row).
   Widget _buildThumbCopyDeleteRow(LedgrPalette p) {
     final existing = widget.existing!;
     return Row(
       children: [
-        Expanded(
-          child: BouncyTap(
-            scaleFactor: 0.96,
-            onTap: () {
-              HapticFeedback.selectionClick();
-              _removeNoteOverlay();
-              copyTransactionWithPrompt(
-                context,
-                ctrl: widget.ctrl,
-                source: existing,
-                closeCurrentFirst: true,
-              );
-            },
-            child: Container(
-              height: 44,
-              decoration: BoxDecoration(
-                color: p.accent.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(13),
-                border: Border.all(color: p.accent.withValues(alpha: 0.4)),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.copy_rounded, size: 16, color: p.accent),
-                  const SizedBox(width: 5),
-                  Text(
-                    'Copy',
-                    style: TextStyle(color: p.accent, fontSize: 12.8, fontWeight: FontWeight.w800),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
         Expanded(
           child: BouncyTap(
             scaleFactor: 0.96,
@@ -1779,6 +1749,53 @@ class _AddTxSheetState extends State<AddTxSheet> {
                   Text(
                     'Delete',
                     style: TextStyle(color: p.expense, fontSize: 12.8, fontWeight: FontWeight.w800),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: BouncyTap(
+            key: _copyBtnKey,
+            scaleFactor: 0.96,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              _removeNoteOverlay();
+              double? copyBottomFromScreenBottom;
+              final ctx = _copyBtnKey.currentContext;
+              if (ctx != null) {
+                final box = ctx.findRenderObject() as RenderBox?;
+                if (box != null && box.hasSize) {
+                  final topLeft = box.localToGlobal(Offset.zero);
+                  final screenH = MediaQuery.of(context).size.height;
+                  copyBottomFromScreenBottom = screenH - (topLeft.dy + box.size.height);
+                }
+              }
+              copyTransactionWithPrompt(
+                context,
+                ctrl: widget.ctrl,
+                source: existing,
+                closeCurrentFirst: true,
+                alignFirstRowBottom: copyBottomFromScreenBottom,
+              );
+            },
+            child: Container(
+              height: 44,
+              decoration: BoxDecoration(
+                color: p.accent.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(13),
+                border: Border.all(color: p.accent.withValues(alpha: 0.4)),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.copy_rounded, size: 16, color: p.accent),
+                  const SizedBox(width: 5),
+                  Text(
+                    'Copy',
+                    style: TextStyle(color: p.accent, fontSize: 12.8, fontWeight: FontWeight.w800),
                   ),
                 ],
               ),

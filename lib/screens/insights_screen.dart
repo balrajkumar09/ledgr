@@ -8,6 +8,7 @@ import '../state/app_controller.dart';
 import '../theme/ledgr_theme.dart';
 import '../widgets/insights_charts.dart';
 import '../widgets/motion.dart';
+import 'more_screen.dart';
 
 /// Dedicated visual analytics hub isolated in its own bottom-navigation tab
 /// so existing Transactions, Stats, Assets, and More tabs remain completely uncluttered.
@@ -515,6 +516,23 @@ class _InsightsScreenState extends State<InsightsScreen> {
                         ),
                       ),
                       _monthBtn(p, Icons.chevron_right_rounded, () => _shiftMonth(1)),
+                      const SizedBox(width: 6),
+                      BouncyTap(
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => MoreScreen(ctrl: ctrl)),
+                        ),
+                        child: Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: p.surfaceElevated,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: p.border),
+                          ),
+                          child: Icon(Icons.settings_outlined, color: p.textSecondary, size: 17),
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 10),
