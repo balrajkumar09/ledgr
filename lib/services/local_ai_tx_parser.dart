@@ -243,21 +243,35 @@ String? sanitizeSuggestedLabel(String? raw) {
     return (drafts: const [], cleanedJson: cleaned, parseError: 'Invalid JSON: $e');
   }
 
+  Map<String, dynamic> normalizeMap(Map<dynamic, dynamic> raw) {
+    final out = <String, dynamic>{};
+    raw.forEach((k, v) {
+      final nk = k.toString().trim().toLowerCase().replaceAll(RegExp(r'[\s_-]+'), '');
+      if (nk.isNotEmpty) out[nk] = v;
+    });
+    return out;
+  }
+
+  dynamic pick(Map<String, dynamic> nm, List<String> keys) {
+    for (final k in keys) {
+      if (nm.containsKey(k)) {
+        final v = nm[k];
+        if (v != null) return v;
+      }
+    }
+    return null;
+  }
+
   List<dynamic> rawItems;
   if (decoded is List) {
     rawItems = decoded;
   } else if (decoded is Map) {
-    final m = Map<String, dynamic>.from(decoded);
-    if (m['transactions'] is List) {
-      rawItems = m['transactions'] as List;
-    } else if (m['items'] is List) {
-      rawItems = m['items'] as List;
-    } else if (m['entries'] is List) {
-      rawItems = m['entries'] as List;
-    } else if (m['txns'] is List) {
-      rawItems = m['txns'] as List;
+    final root = normalizeMap(decoded);
+    final listVal = pick(root, const ['transactions', 'items', 'entries', 'txns', 'data']);
+    if (listVal is List) {
+      rawItems = listVal;
     } else {
-      rawItems = [m];
+      rawItems = [decoded];
     }
   } else {
     return (drafts: const [], cleanedJson: cleaned, parseError: 'Unexpected JSON root type');
@@ -270,11 +284,11 @@ String? sanitizeSuggestedLabel(String? raw) {
   for (var i = 0; i < rawItems.length; i++) {
     final item = rawItems[i];
     if (item is! Map) continue;
-    final m = Map<String, dynamic>.from(item);
+    final nm = normalizeMap(item);
 
-    // Amount (support short & long keys)
+    // Amount (support short & long keys, numeric or currency strings)
     double? amount;
-    final rawAmt = m['amount'] ?? m['amt'];
+    final rawAmt = pick(nm, const ['amount', 'amt', 'value', 'total', 'price']);
     if (rawAmt is num) {
       amount = rawAmt.toDouble();
     } else if (rawAmt is String) {
@@ -285,32 +299,26 @@ String? sanitizeSuggestedLabel(String? raw) {
     if (amount != null && (!amount.isFinite || amount == 0)) amount = null;
 
     // Type (expense | income | transfer)
-    final typeStr = (m['type'] ?? m['t'] ?? 'expense').toString().trim().toLowerCase();
+    final rawTypeVal = pick(nm, const ['type', 't', 'txntype', 'transactiontype']);
+    final typeStr = (rawTypeVal ?? 'expense').toString().trim().toLowerCase();
     final type = switch (typeStr) {
       'income' || 'credit' || 'inc' => TxnType.income,
-      'transfer' || 'self_transfer' || 'self-transfer' || 'trf' => TxnType.transfer,
+      'transfer' || 'selftransfer' || 'trf' => TxnType.transfer,
       _ => TxnType.expense,
     };
 
     // Account matching: exact ID, exact name, lastFour, then fuzzy helper
     final acc = _resolveAccount(
-      idOrName: (m['account'] ??
-              m['accountId'] ??
-              m['from'] ??
-              m['fromAccount'] ??
-              m['fromAccountId'] ??
-              m['acc'])
-          ?.toString(),
+      idOrName: pick(nm, const ['account', 'accountid', 'from', 'fromaccount', 'fromaccountid', 'acc', 'sourceaccount', 'source'])
+          ?.toString()
+          .trim(),
       pool: accountPool,
     );
     final toAcc = type == TxnType.transfer
         ? _resolveAccount(
-            idOrName: (m['toAccount'] ??
-                    m['toAccountId'] ??
-                    m['to'] ??
-                    m['destinationAccount'] ??
-                    m['destinationAccountId'])
-                ?.toString(),
+            idOrName: pick(nm, const ['toaccount', 'toaccountid', 'to', 'destinationaccount', 'destinationaccountid', 'targetaccount'])
+                ?.toString()
+                .trim(),
             pool: accountPool,
           )
         : null;
@@ -322,8 +330,8 @@ String? sanitizeSuggestedLabel(String? raw) {
     String? suggestedSubcategory;
 
     if (type != TxnType.transfer) {
-      final rawCat = (m['category'] ?? m['categoryId'] ?? m['cat'])?.toString();
-      final rawSub = (m['subcategory'] ?? m['subCategory'] ?? m['sub'])?.toString();
+      final rawCat = pick(nm, const ['category', 'categoryid', 'cat'])?.toString().trim();
+      final rawSub = pick(nm, const ['subcategory', 'sub'])?.toString().trim();
       final resolved = _resolveCategoryAndSub(
         catQuery: rawCat,
         subQuery: rawSub,
@@ -333,13 +341,12 @@ String? sanitizeSuggestedLabel(String? raw) {
       cat = resolved.category;
       subcategory = resolved.subcategory;
 
-      final rawSug = (m['suggestedCategory'] ?? m['suggested_category'] ?? m['sugCat'])?.toString();
-      final rawSugSub =
-          (m['suggestedSubcategory'] ?? m['suggested_subcategory'] ?? m['sugSub'])?.toString();
+      final rawSug = pick(nm, const ['suggestedcategory', 'sugcat', 'newcategory'])?.toString().trim();
+      final rawSugSub = pick(nm, const ['suggestedsubcategory', 'sugsub', 'newsubcategory'])?.toString().trim();
 
       // Defensive recovery: if model accidentally put an existing category ID into suggestedCategory,
       // resolve it straight to the real category instead of displaying a UUID!
-      if (cat == null && rawSug != null && rawSug.trim().isNotEmpty) {
+      if (cat == null && rawSug != null && rawSug.isNotEmpty) {
         final recovered = _resolveCategoryAndSub(
           catQuery: rawSug,
           subQuery: rawSugSub,
@@ -363,13 +370,15 @@ String? sanitizeSuggestedLabel(String? raw) {
     }
 
     // Note
-    final rawNote = (m['note'] ?? m['merchant'] ?? m['description'] ?? '').toString().trim();
+    final rawNote = (pick(nm, const ['note', 'merchant', 'description', 'title', 'memo', 'item']) ?? '')
+        .toString()
+        .trim();
     final note = rawNote.toLowerCase() == 'null' ? '' : rawNote;
 
     // Date
     DateTime date = today;
     bool dateDetected = false;
-    final rawDate = (m['date'] ?? '').toString().trim();
+    final rawDate = (pick(nm, const ['date', 'txndate', 'day']) ?? '').toString().trim();
     if (rawDate.isNotEmpty && rawDate.toLowerCase() != 'null') {
       final parsed = _tryParseAiDate(rawDate);
       if (parsed != null) {
@@ -379,11 +388,12 @@ String? sanitizeSuggestedLabel(String? raw) {
     }
 
     // Optional statusWarning (e.g. Failed / Pending receipt)
-    final rawWarn = (m['statusWarning'] ?? m['status_warning'])?.toString().trim();
-    final statusWarning =
-        (rawWarn != null && rawWarn.isNotEmpty && rawWarn.toLowerCase() != 'null')
-            ? rawWarn
-            : null;
+    final rawWarn = (pick(nm, const ['statuswarning', 'warning', 'status']) ?? '').toString().trim();
+    final statusWarning = (rawWarn.isNotEmpty &&
+            rawWarn.toLowerCase() != 'null' &&
+            !const {'success', 'successful', 'completed', 'paid', 'ok'}.contains(rawWarn.toLowerCase()))
+        ? rawWarn
+        : null;
 
     drafts.add(VoiceTxDraft(
       id: 'ai_${now.microsecondsSinceEpoch}_$i',
@@ -402,7 +412,7 @@ String? sanitizeSuggestedLabel(String? raw) {
       rawSegment: rawSegmentFallback.isNotEmpty ? rawSegmentFallback : cleaned,
       detectedFields: VoiceDetectedFields(
         amount: amount != null && amount > 0,
-        type: m.containsKey('type') || m.containsKey('t'),
+        type: rawTypeVal != null,
         account: acc != null,
         toAccount: type == TxnType.transfer && toAcc != null,
         category: cat != null,

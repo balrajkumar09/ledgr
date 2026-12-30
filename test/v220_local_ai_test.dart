@@ -178,5 +178,56 @@ void main() {
       await ctrl.setLocalAiEnabled(true);
       expect(ctrl.buildFullBackupSettings()['local_ai_enabled'], '1');
     });
+
+    test('parses JSON array keys with leading spaces and mixed capitalization (exact Gemini Nano quirk)', () {
+      final testAccounts = [
+        const Account(
+          id: 'acc_cash',
+          name: 'Cash',
+          group: AccountGroup.cash,
+          balance: 1000,
+          colorValue: 0xFF1FD18B,
+          iconName: 'payments',
+        ),
+      ];
+      final testCats = [
+        const Category(
+          id: 'cat_transport',
+          name: 'Transport',
+          type: TxnType.expense,
+          iconName: 'directions_car',
+          colorValue: 0xFF6EA8FE,
+          subcategories: ['Uber Auto', 'Metro'],
+        ),
+      ];
+      const exactModelJson = '''
+[
+  {
+    " Amount": 450,
+    " type": "expense",
+    " account": "Cash",
+    " category": "Transport",
+    " subcategory": "Uber Auto"
+  }
+]
+''';
+      final res = parseLocalAiJsonResponse(
+        rawJson: exactModelJson,
+        accounts: testAccounts,
+        categories: testCats,
+      );
+      expect(res.parseError, isNull);
+      expect(res.drafts.length, 1);
+      final d = res.drafts.first;
+      expect(d.amount, 450);
+      expect(d.detectedFields.amount, isTrue);
+      expect(d.type, TxnType.expense);
+      expect(d.detectedFields.type, isTrue);
+      expect(d.accountId, 'acc_cash');
+      expect(d.detectedFields.account, isTrue);
+      expect(d.categoryId, 'cat_transport');
+      expect(d.subcategory, 'Uber Auto');
+      expect(d.detectedFields.category, isTrue);
+    });
   });
 }
