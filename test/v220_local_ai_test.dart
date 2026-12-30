@@ -70,9 +70,32 @@ void main() {
       expect(prompt, contains('Chai, Coffee, Dining'));
       expect(prompt, contains('Salary'));
       expect(prompt, contains('suggestedCategory'));
+      // Explicit formats for all three transaction types
+      expect(prompt, contains('1. Expense: {"type":"expense"'));
+      expect(prompt, contains('2. Income: {"type":"income"'));
+      expect(prompt, contains('3. Transfer: {"type":"transfer"'));
+      // Required note + other fields depend on input
+      expect(prompt, contains('"note" MUST always be generated'));
+      expect(prompt, contains('All other fields depend on the input'));
       // Must NOT leak internal UUIDs/IDs into the prompt!
       expect(prompt, isNot(contains('cat_1735234912_food')));
       expect(prompt, isNot(contains('acc_1735234912_hdfc')));
+    });
+
+    test('user prompt wraps typed/spoken text and image requests with explicit instructions', () {
+      final textPrompt = buildLocalAiUserPrompt(text: 'chai 20 hdfc');
+      expect(textPrompt, contains('Parse the following message'));
+      expect(textPrompt, contains('Always generate "note"'));
+      expect(textPrompt, contains('Message: chai 20 hdfc'));
+      expect(textPrompt, isNot('chai 20 hdfc'));
+
+      final imgPrompt = buildLocalAiUserPrompt(isImage: true);
+      expect(imgPrompt, contains('Extract transaction(s) from this payment screenshot'));
+      expect(imgPrompt, contains('Always generate "note"'));
+
+      final imgHintPrompt = buildLocalAiUserPrompt(text: 'uber ride', isImage: true);
+      expect(imgHintPrompt, contains('Hint: uber ride'));
+      expect(imgHintPrompt, contains('Always generate "note"'));
     });
 
     test('parses raw JSON array with mixed expense, income, and transfer entries', () {

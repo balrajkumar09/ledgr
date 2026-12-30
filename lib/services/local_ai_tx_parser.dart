@@ -75,16 +75,19 @@ class LocalAiParseTrace {
 /// Ultra-compact schema hint kept tiny to minimize Gemini Nano prefill/decode latency.
 /// Omit null/unused keys so decoding stops as early as possible.
 const String kLocalAiSchemaHint =
-    'JSON array of objects. Omit null keys. Fields: amount(number), type("expense"|"income"|"transfer"), account(exact name), toAccount(transfer target name), category(exact name), subcategory(exact name), suggestedCategory(new readable category name if none match), suggestedSubcategory(optional), note(short), date(YYYY-MM-DD if not today), statusWarning(if failed/pending).';
+    'JSON array of objects. "note" is always required; other fields depend on the input (omit unknown/null keys). '
+    'expense/income: {"type":"expense"|"income","amount":number,"account":"name","category":"name","subcategory":"name","suggestedCategory":"new readable name","suggestedSubcategory":"optional","note":"short title","date":"YYYY-MM-DD","statusWarning":"if Failed/Pending"}. '
+    'transfer: {"type":"transfer","amount":number,"account":"source name","toAccount":"destination name","note":"short title","date":"YYYY-MM-DD","statusWarning":"if Failed/Pending"}.';
 
 /// Builds a compact, UUID-free, high-speed system prompt grounded in the user's live
 /// accounts/cards, categories/subcategories, current date, and primary currency.
 ///
 /// Design notes:
-/// - **Zero UUIDs** in the prompt: cuts input tokens by ~65% for faster inference AND
+/// - **Zero UUIDs** in the prompt: cuts input tokens for faster inference AND
 ///   prevents Gemini Nano from ever emitting random UUIDs as `suggestedCategory`.
-/// - **Array-first output**: naturally handles 1 or multiple transactions in one sentence
-///   (mixing expense, income, and transfer freely).
+/// - **Explicit per-type schemas**: shows exact JSON shape for `expense`, `income`,
+///   and `transfer` so the model doesn't mix or invent fields.
+/// - **Array-first output**: naturally handles 1 or multiple transactions in one sentence.
 String buildLocalAiSystemPrompt({
   required List<Account> accounts,
   required List<Category> categories,
@@ -107,29 +110,37 @@ String buildLocalAiSystemPrompt({
     return items.isEmpty ? 'none' : items.join('; ');
   }
 
-  return 'Parse into ONLY a JSON array of transactions (no markdown, no prose). Omit null/empty keys.\n'
+  return 'Return ONLY a JSON array of transactions (no markdown, no prose, no extra spaces in keys).\n'
       'Today: $todayStr | Currency: $primaryCurrency.\n'
-      'Types: "expense", "income", "transfer".\n'
+      'Required field: "note" MUST always be generated (short clear title for every transaction). '
+      'All other fields depend on the input — include them only when present or clearly implied; omit null/unknown/empty keys.\n'
+      'FORMATS (omit fields not supported by input, except "note"):\n'
+      '1. Expense: {"type":"expense","amount":number,"account":"exact name","category":"exact name","subcategory":"exact name","suggestedCategory":"new readable name","suggestedSubcategory":"optional","note":"required short title","date":"YYYY-MM-DD","statusWarning":"if Failed/Pending"}\n'
+      '2. Income: {"type":"income","amount":number,"account":"exact name","category":"exact name","subcategory":"exact name","suggestedCategory":"new readable name","suggestedSubcategory":"optional","note":"required short title","date":"YYYY-MM-DD","statusWarning":"if Failed/Pending"}\n'
+      '3. Transfer: {"type":"transfer","amount":number,"account":"source name","toAccount":"destination name","note":"required short title","date":"YYYY-MM-DD","statusWarning":"if Failed/Pending"}\n'
       'Rules: Always use exact human names from lists below (never invent IDs/UUIDs). '
-      'For transfers set "account" (source) and "toAccount" (destination), omit category. '
+      'For transfers, omit category fields. '
       'For expense/income, if no listed category fits, omit "category" and set human-readable "suggestedCategory" (and optional "suggestedSubcategory"). '
-      'Split multiple transactions into multiple array items. '
-      'Ignore UTR/ref/phone/time numbers. On screenshots, set "statusWarning" if Failed/Pending and do not confuse ₹ with digit 7.\n'
+      'Split multiple transactions into separate array objects. '
+      'Omit "date" if today. Ignore UTR/ref/phone/time numbers. On screenshots, set "statusWarning" if Failed/Pending and do not confuse ₹ with digit 7.\n'
       'ACCOUNTS: ${accList.isEmpty ? 'none' : accList}\n'
       'EXPENSE CATS: ${fmtCats(TxnType.expense, 35)}\n'
       'INCOME CATS: ${fmtCats(TxnType.income, 20)}\n'
-      'Ex: [{"amount":20,"type":"expense","account":"HDFC","category":"Food","subcategory":"Chai","note":"Chai"},{"amount":500,"type":"transfer","account":"HDFC","toAccount":"SBI","note":"Self"}]';
+      'Ex: [{"type":"expense","amount":20,"account":"HDFC","category":"Food","subcategory":"Chai","note":"Chai"},{"type":"income","amount":1000,"account":"HDFC","suggestedCategory":"Cashback","note":"Card cashback"},{"type":"transfer","amount":500,"account":"HDFC","toAccount":"SBI","note":"Self transfer"}]';
 }
 
 String buildLocalAiUserPrompt({String? text, bool isImage = false}) {
   final trimmed = (text ?? '').trim();
   if (isImage) {
     if (trimmed.isNotEmpty) {
-      return 'Extract transaction(s) from this payment screenshot. Hint: $trimmed';
+      return 'Extract transaction(s) from this payment screenshot and return ONLY the JSON array following the system rules. Always generate "note"; include other fields only if present or implied. Hint: $trimmed';
     }
-    return 'Extract transaction(s) from this payment screenshot.';
+    return 'Extract transaction(s) from this payment screenshot and return ONLY the JSON array following the system rules. Always generate "note"; include other fields only if present or implied.';
   }
-  return trimmed;
+  if (trimmed.isEmpty) {
+    return 'Parse any transaction(s) from this message and return ONLY the JSON array following the system rules. Always generate "note"; include other fields only if present or implied.';
+  }
+  return 'Parse the following message into transaction JSON array item(s) following the system rules. Always generate "note"; include other fields only if present or implied in the message.\nMessage: $trimmed';
 }
 
 /// Extracts balanced JSON object/array from raw model text (handles markdown fences or chatter).
