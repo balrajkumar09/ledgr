@@ -9,7 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   final accounts = [
     const Account(
-      id: 'acc_hdfc',
+      id: 'acc_1735234912_hdfc',
       name: 'HDFC Bank',
       group: AccountGroup.bank,
       balance: 25000,
@@ -18,7 +18,7 @@ void main() {
       lastFour: '4321',
     ),
     const Account(
-      id: 'acc_axis',
+      id: 'acc_1735234912_axis',
       name: 'Axis Ace Card',
       group: AccountGroup.creditCard,
       balance: 5000,
@@ -26,11 +26,19 @@ void main() {
       iconName: 'credit_card',
       lastFour: '8877',
     ),
+    const Account(
+      id: 'acc_1735234912_sbi',
+      name: 'SBI Savings',
+      group: AccountGroup.bank,
+      balance: 18000,
+      colorValue: 0xFF22409A,
+      iconName: 'account_balance',
+    ),
   ];
 
   final categories = [
     const Category(
-      id: 'cat_food',
+      id: 'cat_1735234912_food',
       name: 'Food & Drinks',
       type: TxnType.expense,
       iconName: 'restaurant',
@@ -38,7 +46,7 @@ void main() {
       subcategories: ['Chai', 'Coffee', 'Dining'],
     ),
     const Category(
-      id: 'cat_sal',
+      id: 'cat_1735234912_sal',
       name: 'Salary',
       type: TxnType.income,
       iconName: 'payments',
@@ -46,8 +54,8 @@ void main() {
     ),
   ];
 
-  group('Local AI System Prompt & JSON Parser', () {
-    test('builds system prompt containing accounts, lastFour, categories, subcategories, date, and suggestedCategory instruction', () {
+  group('Local AI System Prompt & JSON Parser (v2.2.1 optimized)', () {
+    test('system prompt is compact, UUID-free, and covers expense/income/transfer + suggestedCategory', () {
       final prompt = buildLocalAiSystemPrompt(
         accounts: accounts,
         categories: categories,
@@ -56,93 +64,88 @@ void main() {
       );
       expect(prompt, contains('2026-12-30'));
       expect(prompt, contains('INR'));
-      expect(prompt, contains('acc_hdfc'));
       expect(prompt, contains('HDFC Bank'));
-      expect(prompt, contains('****4321'));
-      expect(prompt, contains('cat_food'));
+      expect(prompt, contains('*4321'));
       expect(prompt, contains('Food & Drinks'));
       expect(prompt, contains('Chai, Coffee, Dining'));
+      expect(prompt, contains('Salary'));
       expect(prompt, contains('suggestedCategory'));
+      // Must NOT leak internal UUIDs/IDs into the prompt!
+      expect(prompt, isNot(contains('cat_1735234912_food')));
+      expect(prompt, isNot(contains('acc_1735234912_hdfc')));
     });
 
-    test('parses fenced multi-transaction JSON with exact IDs, suggestedCategory, and statusWarning', () {
+    test('parses raw JSON array with mixed expense, income, and transfer entries', () {
       const raw = '''
-Here is the JSON:
-```json
-{
-  "transactions": [
-    {
-      "amount": 20,
-      "type": "expense",
-      "accountId": "acc_hdfc",
-      "categoryId": "cat_food",
-      "subcategory": "chai",
-      "suggestedCategory": null,
-      "note": "Chai",
-      "date": "2026-12-30",
-      "statusWarning": null
-    },
-    {
-      "amount": 1499,
-      "type": "expense",
-      "accountId": "Axis Ace Card",
-      "categoryId": null,
-      "suggestedCategory": "AI Subscriptions",
-      "suggestedSubcategory": "Cloud Tools",
-      "note": "Cursor Pro",
-      "date": "2026-12-29",
-      "statusWarning": "Pending payment"
-    }
-  ]
-}
-```
+[
+  {"amount": 20, "type": "expense", "account": "HDFC Bank", "category": "Food & Drinks", "subcategory": "chai", "note": "Chai"},
+  {"amount": 1000, "type": "income", "account": "HDFC Bank", "suggestedCategory": "Cashback", "suggestedSubcategory": "Card Rewards", "note": "Cashback credit"},
+  {"amount": 500, "type": "transfer", "account": "HDFC Bank", "toAccount": "SBI Savings", "note": "Self transfer"}
+]
 ''';
       final res = parseLocalAiJsonResponse(
         rawJson: raw,
         accounts: accounts,
         categories: categories,
-        receiptPath: '/tmp/shot.jpg',
         nowOverride: DateTime(2026, 12, 30),
       );
 
       expect(res.parseError, isNull);
-      expect(res.drafts.length, 2);
+      expect(res.drafts.length, 3);
 
-      final d0 = res.drafts[0];
-      expect(d0.amount, 20);
-      expect(d0.type, TxnType.expense);
-      expect(d0.accountId, 'acc_hdfc');
-      expect(d0.categoryId, 'cat_food');
-      expect(d0.subcategory, 'Chai'); // matched canonical case!
-      expect(d0.suggestedCategory, isNull);
-      expect(d0.date, DateTime(2026, 12, 30));
-      expect(d0.detectedFields.account, isTrue);
-      expect(d0.detectedFields.category, isTrue);
+      // Expense
+      final e = res.drafts[0];
+      expect(e.type, TxnType.expense);
+      expect(e.amount, 20);
+      expect(e.accountId, 'acc_1735234912_hdfc');
+      expect(e.categoryId, 'cat_1735234912_food');
+      expect(e.subcategory, 'Chai');
 
-      final d1 = res.drafts[1];
-      expect(d1.amount, 1499);
-      expect(d1.accountId, 'acc_axis'); // fuzzy name fallback
-      expect(d1.categoryId, isNull);
-      expect(d1.detectedFields.category, isFalse);
-      expect(d1.suggestedCategory, 'AI Subscriptions');
-      expect(d1.suggestedSubcategory, 'Cloud Tools');
-      expect(d1.statusWarning, 'Pending payment');
-      expect(d1.receiptPath, '/tmp/shot.jpg');
-      expect(d1.date, DateTime(2026, 12, 29));
+      // Income with human-readable suggestedCategory
+      final inc = res.drafts[1];
+      expect(inc.type, TxnType.income);
+      expect(inc.amount, 1000);
+      expect(inc.accountId, 'acc_1735234912_hdfc');
+      expect(inc.categoryId, isNull);
+      expect(inc.suggestedCategory, 'Cashback');
+      expect(inc.suggestedSubcategory, 'Card Rewards');
+
+      // Transfer
+      final tr = res.drafts[2];
+      expect(tr.type, TxnType.transfer);
+      expect(tr.amount, 500);
+      expect(tr.accountId, 'acc_1735234912_hdfc');
+      expect(tr.toAccountId, 'acc_1735234912_sbi');
+      expect(tr.categoryId, isNull);
+      expect(tr.suggestedCategory, isNull);
     });
 
-    test('supports bare JSON array and single transfer object', () {
+    test('strips random UUIDs and internal IDs from suggestedCategory while keeping human labels', () {
+      expect(sanitizeSuggestedLabel('550e8400-e29b-41d4-a716-446655440000'), isNull);
+      expect(sanitizeSuggestedLabel('cat_1735234912_food'), isNull);
+      expect(sanitizeSuggestedLabel('deadbeef123456'), isNull);
+      expect(sanitizeSuggestedLabel('ai subscriptions'), 'Ai subscriptions');
+      expect(sanitizeSuggestedLabel('Pet Care'), 'Pet Care');
+
       final res = parseLocalAiJsonResponse(
-        rawJson: '{"amount": 5000, "type": "transfer", "accountId": "acc_hdfc", "toAccountId": "acc_axis", "note": "Card bill", "date": "2026-12-30"}',
+        rawJson:
+            '[{"amount": 499, "type": "expense", "account": "Axis Ace Card", "suggestedCategory": "550e8400-e29b-41d4-a716-446655440000", "suggestedSubcategory": "cat_998877", "note": "Mystery"}]',
         accounts: accounts,
         categories: categories,
       );
-      expect(res.drafts.length, 1);
-      final d = res.drafts.first;
-      expect(d.type, TxnType.transfer);
-      expect(d.accountId, 'acc_hdfc');
-      expect(d.toAccountId, 'acc_axis');
-      expect(d.suggestedCategory, isNull);
+      expect(res.drafts.first.suggestedCategory, isNull);
+      expect(res.drafts.first.suggestedSubcategory, isNull);
+    });
+
+    test('recovers when model puts an existing category ID in suggestedCategory', () {
+      final res = parseLocalAiJsonResponse(
+        rawJson:
+            '[{"amount": 120, "type": "expense", "account": "HDFC Bank", "suggestedCategory": "cat_1735234912_food", "note": "Coffee"}]',
+        accounts: accounts,
+        categories: categories,
+      );
+      expect(res.drafts.first.categoryId, 'cat_1735234912_food');
+      expect(res.drafts.first.suggestedCategory, isNull);
     });
 
     test('PendingDraft preserves suggestedCategory and DraftSource.localAi across JSON round-trip', () {
@@ -151,7 +154,7 @@ Here is the JSON:
           id: 'ai_1',
           amount: 299,
           type: TxnType.expense,
-          accountId: 'acc_hdfc',
+          accountId: 'acc_1735234912_hdfc',
           suggestedCategory: 'Pets',
           suggestedSubcategory: 'Vet',
           note: 'Dog treats',

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'models/models.dart';
 import 'screens/home_shell.dart';
 import 'services/biometric_service.dart';
+import 'services/local_ai_service.dart';
 import 'services/reminder_service.dart';
 import 'state/app_controller.dart';
 import 'theme/ledgr_theme.dart';
@@ -21,6 +22,10 @@ void main() async {
   } catch (_) {}
   final controller = AppController();
   await controller.init();
+  if (controller.localAiEnabled) {
+    // Fire-and-forget warmup so first Speak/Share parse is near-instant.
+    LocalAiService.warmup();
+  }
   runApp(LedgrApp(ctrl: controller));
 }
 

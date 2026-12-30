@@ -36,11 +36,11 @@ class LocalAiBridge(context: Context) {
         config = SdkConfig(
             defaultResponseFormat = ResponseFormat.JsonObject(),
             defaultGenerationOptions = GenerationOptions(
-                temperature = 0.1f,
+                temperature = 0.0f,
                 candidateCount = 1,
                 enableThinking = false,
             ),
-            maxImageDimensionPx = 1024,
+            maxImageDimensionPx = 896,
             autoDownload = false,
             autoWarmup = true,
             failIfBusy = true,
@@ -50,6 +50,15 @@ class LocalAiBridge(context: Context) {
 
     fun handle(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
+            "warmup" -> scope.launch {
+                try {
+                    val res = sdk.warmup()
+                    result.success(res.isSuccess)
+                } catch (_: Exception) {
+                    result.success(false)
+                }
+            }
+
             "checkStatus" -> scope.launch {
                 try {
                     val status = sdk.checkStatus()
@@ -118,9 +127,9 @@ class LocalAiBridge(context: Context) {
             "generate" -> scope.launch {
                 val userPrompt = call.argument<String>("userPrompt") ?: ""
                 val systemPrompt = call.argument<String>("systemPrompt")
-                val schemaHint = call.argument<String>("schemaHint")
+                val schemaHint = call.argument<String>("schemaHint")?.takeIf { it.isNotBlank() }
                 val imagePath = call.argument<String>("imagePath")
-                val temperature = (call.argument<Double>("temperature") ?: 0.1).toFloat()
+                val temperature = (call.argument<Double>("temperature") ?: 0.0).toFloat()
                 val maxOutputTokens = call.argument<Int>("maxOutputTokens")
 
                 val images = if (!imagePath.isNullOrBlank()) {

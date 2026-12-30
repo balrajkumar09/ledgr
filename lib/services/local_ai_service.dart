@@ -158,12 +158,19 @@ class LocalAiService {
     }
   }
 
+  static Future<void> warmup() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod<bool>('warmup');
+    } catch (_) {}
+  }
+
   static Future<LocalAiRawResult> generate({
     required String systemPrompt,
     required String userPrompt,
     String? schemaHint,
     String? imagePath,
-    double temperature = 0.1,
+    double temperature = 0.0,
     int? maxOutputTokens,
   }) async {
     if (!Platform.isAndroid) {

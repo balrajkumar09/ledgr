@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/draft_models.dart';
 import '../models/models.dart';
 import '../services/formatters.dart';
+import '../services/local_ai_service.dart';
 import '../services/local_ai_tx_parser.dart';
 import '../services/smart_tx_parser.dart';
 import '../services/speech_service.dart';
@@ -207,6 +208,9 @@ class _VoiceListeningSheetState extends State<_VoiceListeningSheet>
       },
     );
     _statusText = 'Type below or tap the mic to speak';
+    if (widget.localAiEnabled) {
+      LocalAiService.warmup();
+    }
   }
 
   @override

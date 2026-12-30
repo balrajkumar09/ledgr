@@ -61,8 +61,8 @@ Future<SmartParseResult> parseTextWithActiveMode({
   final res = await LocalAiService.generate(
     systemPrompt: sysPrompt,
     userPrompt: userPrompt,
-    schemaHint: kLocalAiSchemaHint,
-    temperature: 0.1,
+    temperature: 0.0,
+    maxOutputTokens: 256,
   );
 
   if (res.ok) {
@@ -202,9 +202,9 @@ Future<SmartParseResult> parseImageWithActiveMode({
   final res = await LocalAiService.generate(
     systemPrompt: sysPrompt,
     userPrompt: userPrompt,
-    schemaHint: kLocalAiSchemaHint,
     imagePath: imagePath,
-    temperature: 0.1,
+    temperature: 0.0,
+    maxOutputTokens: 384,
   );
 
   if (res.ok) {
