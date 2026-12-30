@@ -1,9 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
-import '../models/draft_models.dart';
-import '../services/receipt_ocr_parser.dart';
 import '../services/share_ocr_service.dart';
+import '../services/smart_tx_parser.dart';
 import '../services/widget_sync_service.dart';
 import '../state/app_controller.dart';
 import '../theme/ledgr_theme.dart';
@@ -59,36 +58,37 @@ class _HomeShellState extends State<HomeShell> {
   Future<void> _handleSharedImagePath(String imagePath) async {
     if (!mounted || _processingShare) return;
     _processingShare = true;
+    final useAi = widget.ctrl.localAiEnabled;
     final messenger = ScaffoldMessenger.maybeOf(context);
     messenger?.showSnackBar(
-      const SnackBar(
-        content: Text('Scanning screenshot offline...'),
-        duration: Duration(seconds: 2),
+      SnackBar(
+        content: Text(
+          useAi
+              ? 'Parsing screenshot with Gemini Nano...'
+              : 'Scanning screenshot offline...',
+        ),
+        duration: const Duration(seconds: 2),
       ),
     );
     try {
-      final blocks = await ShareOcrService.recognizeTextBlocks(imagePath);
-      if (!mounted) return;
-      final draft = parseReceiptOcr(
-        blocks: blocks,
+      final result = await parseImageWithActiveMode(
+        imagePath: imagePath,
+        localAiEnabled: useAi,
         accounts: widget.ctrl.accounts,
         categories: widget.ctrl.categories,
         history: widget.ctrl.transactions,
-        receiptPath: imagePath,
+        primaryCurrency: widget.ctrl.primaryCurrency,
       );
-      final snippet = blocks
-          .take(4)
-          .map((b) => b.text.trim())
-          .where((t) => t.isNotEmpty)
-          .join(' · ');
+      if (!mounted) return;
       await Navigator.push(
         context,
         MaterialPageRoute(
           builder: (_) => VoiceReviewScreen(
             ctrl: widget.ctrl,
-            initialTranscript: snippet.isEmpty ? 'Shared payment screenshot' : snippet,
-            initialDrafts: [draft],
-            source: DraftSource.ocr,
+            initialTranscript: result.snippet,
+            initialDrafts: result.drafts,
+            source: result.source,
+            initialTrace: result.trace,
           ),
         ),
       );

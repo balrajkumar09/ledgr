@@ -8,6 +8,7 @@ import '../services/cloud_backup_service.dart';
 import '../services/export_service.dart';
 import '../services/formatters.dart';
 import '../services/ledgr_full_excel_service.dart';
+import '../services/local_ai_service.dart';
 import '../services/money_manager_excel_service.dart';
 import '../services/money_manager_sqlite_service.dart';
 import '../services/reminder_service.dart';
@@ -36,6 +37,9 @@ class MoreScreen extends StatefulWidget {
 class _MoreScreenState extends State<MoreScreen> {
   String _bioHint = 'Supports Samsung Face Unlock & Fingerprint';
   CloudBackupStatus _cloudStatus = CloudBackupStatus.empty();
+  LocalAiStatus _localAiStatus = const LocalAiStatus(type: 'unknown');
+  bool _checkingAi = false;
+  bool _downloadingAi = false;
   /// All sections in More tab start collapsed by default.
   final Set<String> _expandedSections = {};
 
@@ -46,6 +50,39 @@ class _MoreScreenState extends State<MoreScreen> {
       if (mounted) setState(() => _bioHint = s);
     });
     _loadCloudStatus();
+    if (widget.ctrl.localAiEnabled) {
+      _refreshLocalAiStatus();
+    }
+  }
+
+  Future<void> _refreshLocalAiStatus() async {
+    if (_checkingAi) return;
+    setState(() => _checkingAi = true);
+    final st = await LocalAiService.checkStatus();
+    if (mounted) {
+      setState(() {
+        _localAiStatus = st;
+        _checkingAi = false;
+      });
+    }
+  }
+
+  Future<void> _downloadLocalAiModel() async {
+    if (_downloadingAi) return;
+    setState(() {
+      _downloadingAi = true;
+      _localAiStatus = const LocalAiStatus(type: 'downloading');
+    });
+    final st = await LocalAiService.downloadModel();
+    if (mounted) {
+      setState(() {
+        _localAiStatus = st;
+        _downloadingAi = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(st.displayLabel)),
+      );
+    }
   }
 
   Future<void> _loadCloudStatus() async {
@@ -378,14 +415,68 @@ class _MoreScreenState extends State<MoreScreen> {
             _collapsibleSection(
               context,
               keyId: 'reminders_automation',
-              title: 'REMINDERS & WIDGETS',
-              summary: ctrl.reminderEnabled
-                  ? 'Daily at ${_fmtReminderTime(ctrl.reminderHour, ctrl.reminderMinute)} · Home widgets'
-                  : 'Daily reminder off · Home widgets',
-              icon: Icons.notifications_active_rounded,
-              color: ctrl.reminderEnabled ? p.income : p.accent,
+              title: 'AI, REMINDERS & WIDGETS',
+              summary: '${ctrl.localAiEnabled ? 'Local AI on' : 'Regex mode'} · ${ctrl.reminderEnabled ? 'Daily ${_fmtReminderTime(ctrl.reminderHour, ctrl.reminderMinute)}' : 'Reminder off'}',
+              icon: Icons.auto_awesome_rounded,
+              color: ctrl.localAiEnabled ? p.accent : p.income,
               child: Column(
                 children: [
+                  LedgrGlassSwitchTile(
+                    secondary: _iconBox(
+                      Icons.auto_awesome_rounded,
+                      ctrl.localAiEnabled ? p.accent : p.textSecondary,
+                    ),
+                    title: Text(
+                      'Local AI Mode (Gemini Nano)',
+                      style: TextStyle(color: p.textPrimary, fontSize: 14, fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      ctrl.localAiEnabled
+                          ? 'On · Parses voice, text & receipts via on-device Gemini Nano (falls back to regex/OCR if unavailable)'
+                          : 'Off · Uses fast deterministic offline regex & ML Kit OCR',
+                      style: TextStyle(color: p.textTertiary, fontSize: 11.4),
+                    ),
+                    value: ctrl.localAiEnabled,
+                    activeColor: p.accent,
+                    onChanged: (next) async {
+                      await ctrl.setLocalAiEnabled(next);
+                      if (next) {
+                        await _refreshLocalAiStatus();
+                      }
+                    },
+                  ),
+                  if (ctrl.localAiEnabled) ...[
+                    _div(p),
+                    _tile(
+                      context,
+                      icon: _localAiStatus.isReady
+                          ? Icons.check_circle_rounded
+                          : (_localAiStatus.isDownloadable
+                              ? Icons.download_rounded
+                              : (_localAiStatus.isDownloading
+                                  ? Icons.downloading_rounded
+                                  : Icons.info_outline_rounded)),
+                      color: _localAiStatus.isReady
+                          ? p.income
+                          : (_localAiStatus.isDownloadable ? p.accent : p.warning),
+                      title: _checkingAi
+                          ? 'Checking Gemini Nano...'
+                          : (_downloadingAi ? 'Downloading model...' : 'Model Status'),
+                      subtitle: _localAiStatus.displayLabel,
+                      onTap: _localAiStatus.isDownloadable
+                          ? _downloadLocalAiModel
+                          : _refreshLocalAiStatus,
+                    ),
+                    if (_localAiStatus.guidance != null && _localAiStatus.guidance!.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(62, 0, 14, 10),
+                        child: Text(
+                          _localAiStatus.guidance!,
+                          style: TextStyle(color: p.textTertiary, fontSize: 10.6, height: 1.35),
+                        ),
+                      ),
+                  ],
+                  _div(p),
                   LedgrGlassSwitchTile(
                     secondary: _iconBox(Icons.alarm_rounded, ctrl.reminderEnabled ? p.income : p.textSecondary),
                     title: Text('Daily Expense Reminder', style: TextStyle(color: p.textPrimary, fontSize: 14, fontWeight: FontWeight.w600)),
@@ -829,7 +920,7 @@ class _MoreScreenState extends State<MoreScreen> {
             const SizedBox(height: 20),
             Center(
               child: Text(
-                'LEDGR v2.1.1',
+                'LEDGR v2.2.0',
                 style: microLabel(p.textTertiary, size: 9.5, spacing: 1.5),
               ),
             ),

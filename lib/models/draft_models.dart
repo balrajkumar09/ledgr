@@ -3,17 +3,19 @@ import '../services/voice_transaction_parser.dart';
 
 enum DraftSource {
   voice,
-  ocr;
+  ocr,
+  localAi;
 
   String get label => switch (this) {
         DraftSource.voice => 'Voice',
         DraftSource.ocr => 'Receipt OCR',
+        DraftSource.localAi => 'Local AI',
       };
 }
 
 /// Locally cached draft entry (never saved to backups).
-/// Keeps unsaved voice-parsed and screenshot OCR-parsed drafts so the user can
-/// return to them anytime from the header bell icon.
+/// Keeps unsaved voice-parsed, screenshot OCR-parsed, and Local AI-parsed drafts
+/// so the user can return to them anytime from the header bell icon.
 class PendingDraft {
   const PendingDraft({
     required this.id,
@@ -28,6 +30,8 @@ class PendingDraft {
     this.toAccountId,
     this.categoryId,
     this.subcategory,
+    this.suggestedCategory,
+    this.suggestedSubcategory,
     this.note = '',
     this.receiptPath,
     this.statusWarning,
@@ -43,6 +47,8 @@ class PendingDraft {
   final String? toAccountId;
   final String? categoryId;
   final String? subcategory;
+  final String? suggestedCategory;
+  final String? suggestedSubcategory;
   final String note;
   final DateTime date;
   final VoiceDetectedFields detectedFields;
@@ -60,6 +66,8 @@ class PendingDraft {
         toAccountId: toAccountId,
         categoryId: categoryId,
         subcategory: subcategory,
+        suggestedCategory: suggestedCategory,
+        suggestedSubcategory: suggestedSubcategory,
         note: note,
         date: date,
         detectedFields: detectedFields,
@@ -85,6 +93,8 @@ class PendingDraft {
       toAccountId: draft.toAccountId,
       categoryId: draft.categoryId,
       subcategory: draft.subcategory,
+      suggestedCategory: draft.suggestedCategory,
+      suggestedSubcategory: draft.suggestedSubcategory,
       note: draft.note,
       date: draft.date,
       detectedFields: draft.detectedFields,
@@ -104,6 +114,12 @@ class PendingDraft {
         toAccountId: updated.toAccountId,
         categoryId: updated.categoryId,
         subcategory: updated.subcategory,
+        suggestedCategory: updated.categoryId == null
+            ? (updated.suggestedCategory ?? suggestedCategory)
+            : null,
+        suggestedSubcategory: updated.categoryId == null
+            ? (updated.suggestedSubcategory ?? suggestedSubcategory)
+            : null,
         note: updated.note,
         date: updated.date,
         detectedFields: updated.detectedFields,
@@ -122,6 +138,8 @@ class PendingDraft {
         'toAccountId': toAccountId,
         'categoryId': categoryId,
         'subcategory': subcategory,
+        if (suggestedCategory != null) 'suggestedCategory': suggestedCategory,
+        if (suggestedSubcategory != null) 'suggestedSubcategory': suggestedSubcategory,
         'note': note,
         'dateMs': date.millisecondsSinceEpoch,
         'receiptPath': receiptPath,
@@ -160,6 +178,8 @@ class PendingDraft {
       toAccountId: m['toAccountId'] as String?,
       categoryId: m['categoryId'] as String?,
       subcategory: m['subcategory'] as String?,
+      suggestedCategory: m['suggestedCategory'] as String?,
+      suggestedSubcategory: m['suggestedSubcategory'] as String?,
       note: (m['note'] as String?) ?? '',
       date: DateTime.fromMillisecondsSinceEpoch(
         (m['dateMs'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,

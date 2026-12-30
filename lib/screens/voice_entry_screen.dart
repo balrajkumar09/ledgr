@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import '../models/draft_models.dart';
 import '../models/models.dart';
 import '../services/formatters.dart';
+import '../services/local_ai_tx_parser.dart';
+import '../services/smart_tx_parser.dart';
 import '../services/speech_service.dart';
 import '../services/voice_transaction_parser.dart';
 import '../state/app_controller.dart';
@@ -14,13 +16,14 @@ import '../theme/ledgr_theme.dart';
 import '../widgets/attachment_viewer.dart';
 import '../widgets/brand_logos.dart';
 import '../widgets/category_icon.dart';
+import '../widgets/local_ai_inspector.dart';
 import '../widgets/motion.dart';
 import 'add_tx_sheet.dart';
 
 /// Opens the offline "Speak to Add Transaction" listening sheet.
 /// Uses Android's built-in `SpeechRecognizer` defaulting to `en-IN` (with automatic
-/// device-locale fallback), lets the user edit the transcript manually, and pushes
-/// [VoiceReviewScreen] on parse (never auto-saving blindly).
+/// device-locale fallback), lets the user type or edit text manually, and routes
+/// parsing through either **Local AI Mode (Gemini Nano)** or **Offline Regex**.
 Future<void> showVoiceEntrySheet(
   BuildContext context, {
   required AppController ctrl,
@@ -30,29 +33,85 @@ Future<void> showVoiceEntrySheet(
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: context.p.surface,
-    builder: (_) => const _VoiceListeningSheet(),
+    builder: (_) => _VoiceListeningSheet(localAiEnabled: ctrl.localAiEnabled),
   );
   if (transcript == null || transcript.trim().isEmpty || !context.mounted) return;
-  final drafts = parseVoiceTransactions(
-    transcript: transcript,
-    accounts: ctrl.accounts,
-    categories: ctrl.categories,
-    history: ctrl.transactions,
-  );
+
+  SmartParseResult result;
+  if (ctrl.localAiEnabled) {
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
+            decoration: BoxDecoration(
+              color: ctx.p.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: ctx.p.border),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2.2, color: ctx.p.accent),
+                ),
+                const SizedBox(width: 14),
+                Text(
+                  'Parsing with Gemini Nano...',
+                  style: TextStyle(color: ctx.p.textPrimary, fontSize: 13.5, fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    try {
+      result = await parseTextWithActiveMode(
+        text: transcript,
+        localAiEnabled: true,
+        accounts: ctrl.accounts,
+        categories: ctrl.categories,
+        history: ctrl.transactions,
+        primaryCurrency: ctrl.primaryCurrency,
+      );
+    } finally {
+      if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
+    }
+  } else {
+    result = await parseTextWithActiveMode(
+      text: transcript,
+      localAiEnabled: false,
+      accounts: ctrl.accounts,
+      categories: ctrl.categories,
+      history: ctrl.transactions,
+      primaryCurrency: ctrl.primaryCurrency,
+    );
+  }
+
+  if (!context.mounted) return;
   await Navigator.push(
     context,
     MaterialPageRoute(
       builder: (_) => VoiceReviewScreen(
         ctrl: ctrl,
-        initialTranscript: transcript.trim(),
-        initialDrafts: drafts,
+        initialTranscript: result.snippet,
+        initialDrafts: result.drafts,
+        source: result.source,
+        initialTrace: result.trace,
       ),
     ),
   );
 }
 
 class _VoiceListeningSheet extends StatefulWidget {
-  const _VoiceListeningSheet();
+  const _VoiceListeningSheet({this.localAiEnabled = false});
+  final bool localAiEnabled;
 
   @override
   State<_VoiceListeningSheet> createState() => _VoiceListeningSheetState();
@@ -279,6 +338,25 @@ class _VoiceListeningSheetState extends State<_VoiceListeningSheet>
                 children: [
                   Text('SPEAK TO ADD · OFFLINE', style: microLabel(p.textSecondary)),
                   const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: (widget.localAiEnabled ? p.warning : p.income).withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: (widget.localAiEnabled ? p.warning : p.income).withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Text(
+                      widget.localAiEnabled ? 'AI · Nano' : 'Regex',
+                      style: TextStyle(
+                        color: widget.localAiEnabled ? p.warning : p.income,
+                        fontSize: 9.8,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
@@ -545,6 +623,7 @@ class VoiceReviewScreen extends StatefulWidget {
     required this.initialDrafts,
     this.source = DraftSource.voice,
     this.autoCacheOnDismiss = true,
+    this.initialTrace,
   });
 
   final AppController ctrl;
@@ -552,6 +631,7 @@ class VoiceReviewScreen extends StatefulWidget {
   final List<VoiceTxDraft> initialDrafts;
   final DraftSource source;
   final bool autoCacheOnDismiss;
+  final LocalAiParseTrace? initialTrace;
 
   @override
   State<VoiceReviewScreen> createState() => _VoiceReviewScreenState();
@@ -560,6 +640,8 @@ class VoiceReviewScreen extends StatefulWidget {
 class _VoiceReviewScreenState extends State<VoiceReviewScreen> {
   late String _transcript = widget.initialTranscript;
   late List<VoiceTxDraft> _drafts = List<VoiceTxDraft>.from(widget.initialDrafts);
+  late DraftSource _activeSource = widget.source;
+  late LocalAiParseTrace? _trace = widget.initialTrace;
   bool _savingAll = false;
 
   @override
@@ -577,7 +659,7 @@ class _VoiceReviewScreenState extends State<VoiceReviewScreen> {
         .where((d) => !d.isSaved)
         .map((d) => PendingDraft.fromVoiceDraft(
               d,
-              source: widget.source,
+              source: _activeSource,
               rawText: _transcript,
             ))
         .toList();
@@ -592,18 +674,23 @@ class _VoiceReviewScreenState extends State<VoiceReviewScreen> {
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: context.p.surface,
-      builder: (_) => const _VoiceListeningSheet(),
+      builder: (_) => _VoiceListeningSheet(localAiEnabled: widget.ctrl.localAiEnabled),
     );
     if (text == null || text.trim().isEmpty || !mounted) return;
-    final more = parseVoiceTransactions(
-      transcript: text,
+    final res = await parseTextWithActiveMode(
+      text: text,
+      localAiEnabled: widget.ctrl.localAiEnabled,
       accounts: widget.ctrl.accounts,
       categories: widget.ctrl.categories,
       history: widget.ctrl.transactions,
+      primaryCurrency: widget.ctrl.primaryCurrency,
     );
+    if (!mounted) return;
     setState(() {
-      _transcript = text.trim();
-      _drafts = [..._drafts.where((d) => !d.isSaved), ...more];
+      _transcript = res.snippet;
+      _activeSource = res.source;
+      _trace = res.trace;
+      _drafts = [..._drafts.where((d) => !d.isSaved), ...res.drafts];
     });
     await _syncDraftCache();
   }
@@ -718,18 +805,19 @@ class _VoiceReviewScreenState extends State<VoiceReviewScreen> {
     final ctrl = widget.ctrl;
     final pendingCount = _drafts.where((d) => !d.isSaved).length;
     final readyCount = _drafts.where((d) => !d.isSaved && d.hasRequiredFields).length;
-    final isOcr = widget.source == DraftSource.ocr;
+    final isOcr = _activeSource == DraftSource.ocr;
+    final isAi = _activeSource == DraftSource.localAi;
 
     return Scaffold(
       backgroundColor: p.bg,
       appBar: AppBar(
         title: Text(
-          '${isOcr ? 'Review Receipt' : 'Review Voice Entries'}${pendingCount > 0 ? ' ($pendingCount)' : ''}',
+          '${isAi ? 'Review AI Entries' : (isOcr ? 'Review Receipt' : 'Review Voice Entries')}${pendingCount > 0 ? ' ($pendingCount)' : ''}',
         ),
         actions: [
           if (!isOcr)
             IconButton(
-              tooltip: 'Speak again',
+              tooltip: 'Speak or type again',
               icon: Icon(Icons.mic_rounded, color: p.accent),
               onPressed: _speakAgain,
             ),
@@ -740,7 +828,7 @@ class _VoiceReviewScreenState extends State<VoiceReviewScreen> {
           // Subtle original transcript / OCR snippet header
           if (_transcript.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
               child: Container(
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
@@ -752,17 +840,23 @@ class _VoiceReviewScreenState extends State<VoiceReviewScreen> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(isOcr ? Icons.document_scanner_rounded : Icons.graphic_eq_rounded, size: 16, color: p.accent),
+                    Icon(
+                      isAi
+                          ? Icons.auto_awesome_rounded
+                          : (isOcr ? Icons.document_scanner_rounded : Icons.graphic_eq_rounded),
+                      size: 16,
+                      color: isAi ? p.warning : p.accent,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        isOcr ? _transcript : '“$_transcript”',
+                        (isOcr || isAi) ? _transcript : '“$_transcript”',
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: p.textSecondary,
                           fontSize: 12.0,
-                          fontStyle: isOcr ? FontStyle.normal : FontStyle.italic,
+                          fontStyle: (isOcr || isAi) ? FontStyle.normal : FontStyle.italic,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -770,6 +864,13 @@ class _VoiceReviewScreenState extends State<VoiceReviewScreen> {
                   ],
                 ),
               ),
+            ),
+
+          // Collapsible AI / Parser Transparency Inspector (collapsed by default)
+          if (_trace != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: LocalAiInspectorCard(trace: _trace!),
             ),
 
           Expanded(
@@ -1066,6 +1167,30 @@ class _VoiceReviewScreenState extends State<VoiceReviewScreen> {
                 ),
               ],
             ),
+
+            if (!isTransfer &&
+                cat == null &&
+                d.suggestedCategory != null &&
+                d.suggestedCategory!.trim().isNotEmpty) ...[
+              const SizedBox(height: 9),
+              Row(
+                children: [
+                  Icon(Icons.auto_awesome_rounded, size: 13.5, color: p.accent),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Suggested category: ${d.suggestedCategory}'
+                      '${d.suggestedSubcategory != null && d.suggestedSubcategory!.trim().isNotEmpty ? ' · ${d.suggestedSubcategory}' : ''}',
+                      style: TextStyle(
+                        color: p.accent,
+                        fontSize: 11.4,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
 
             if (!d.isSaved) ...[
               const SizedBox(height: 10),

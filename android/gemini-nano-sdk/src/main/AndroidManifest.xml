@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Only AICore Binder IPC permission is needed by the SDK itself.
+         Privacy-strict host apps may optionally strip transitive INTERNET permission
+         merged by ML Kit's datatransport dependency using tools:node="remove". -->
+    <uses-permission android:name="com.google.android.apps.aicore.service.BIND_SERVICE" />
+
+    <queries>
+        <package android:name="com.google.android.aicore" />
+    </queries>
+</manifest>

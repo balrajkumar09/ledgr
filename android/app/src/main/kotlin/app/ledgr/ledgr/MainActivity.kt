@@ -32,9 +32,11 @@ class MainActivity : FlutterFragmentActivity() {
     private val speechChannelName = "app.ledgr/speech"
     private val shareOcrChannelName = "app.ledgr/share_ocr"
     private val remindersChannelName = "app.ledgr/reminders"
+    private val localAiChannelName = "app.ledgr/local_ai"
     private var widgetChannel: MethodChannel? = null
     private var speechChannel: MethodChannel? = null
     private var shareOcrChannel: MethodChannel? = null
+    private var localAiBridge: LocalAiBridge? = null
     private var speechRecognizer: SpeechRecognizer? = null
     private var pendingMicPermResult: MethodChannel.Result? = null
     private var pendingNotifPermResult: MethodChannel.Result? = null
@@ -215,6 +217,11 @@ class MainActivity : FlutterFragmentActivity() {
                 }
                 else -> result.notImplemented()
             }
+        }
+
+        localAiBridge = LocalAiBridge(applicationContext)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, localAiChannelName).setMethodCallHandler { call, result ->
+            localAiBridge?.handle(call, result) ?: result.error("closed", "Local AI bridge unavailable.", null)
         }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, cloudBackupChannelName).setMethodCallHandler { call, result ->
@@ -701,6 +708,8 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onDestroy() {
         destroyNativeSpeech()
+        localAiBridge?.close()
+        localAiBridge = null
         screenReceiver?.let {
             try {
                 unregisterReceiver(it)

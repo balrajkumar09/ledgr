@@ -297,22 +297,31 @@ class _DraftsScreenState extends State<DraftsScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
                 decoration: BoxDecoration(
-                  color: (item.source == DraftSource.ocr ? p.accent : p.income).withValues(alpha: 0.14),
+                  color: (item.source == DraftSource.localAi
+                          ? p.warning
+                          : (item.source == DraftSource.ocr ? p.accent : p.income))
+                      .withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      item.source == DraftSource.ocr ? Icons.receipt_long_rounded : Icons.mic_rounded,
+                      item.source == DraftSource.localAi
+                          ? Icons.auto_awesome_rounded
+                          : (item.source == DraftSource.ocr ? Icons.receipt_long_rounded : Icons.mic_rounded),
                       size: 11,
-                      color: item.source == DraftSource.ocr ? p.accent : p.income,
+                      color: item.source == DraftSource.localAi
+                          ? p.warning
+                          : (item.source == DraftSource.ocr ? p.accent : p.income),
                     ),
                     const SizedBox(width: 4),
                     Text(
                       item.source.label,
                       style: TextStyle(
-                        color: item.source == DraftSource.ocr ? p.accent : p.income,
+                        color: item.source == DraftSource.localAi
+                            ? p.warning
+                            : (item.source == DraftSource.ocr ? p.accent : p.income),
                         fontSize: 9.8,
                         fontWeight: FontWeight.w800,
                       ),
@@ -489,6 +498,25 @@ class _DraftsScreenState extends State<DraftsScreen> {
               ),
             ],
           ),
+          if (!isTransfer &&
+              cat == null &&
+              item.suggestedCategory != null &&
+              item.suggestedCategory!.trim().isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Icon(Icons.auto_awesome_rounded, size: 13, color: p.accent),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    'Suggested category: ${item.suggestedCategory}'
+                    '${item.suggestedSubcategory != null && item.suggestedSubcategory!.isNotEmpty ? ' · ${item.suggestedSubcategory}' : ''}',
+                    style: TextStyle(color: p.accent, fontSize: 11.2, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 10),
           Row(
             children: [

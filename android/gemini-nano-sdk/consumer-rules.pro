@@ -1,0 +1,3 @@
+-keep class com.localai.sdk.** { *; }
+-keep class com.google.mlkit.genai.** { *; }
+-dontwarn com.google.mlkit.genai.**

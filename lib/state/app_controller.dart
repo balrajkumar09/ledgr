@@ -64,6 +64,9 @@ class AppController extends ChangeNotifier {
   int reminderHour = 21;
   int reminderMinute = 30;
 
+  // On-device Local AI mode (Gemini Nano via AICore; off by default -> regex/OCR mode)
+  bool localAiEnabled = false;
+
   // Locally cached unsaved voice / OCR drafts (NEVER included in backups)
   List<PendingDraft> pendingDrafts = [];
 
@@ -309,6 +312,7 @@ class AppController extends ChangeNotifier {
     reminderEnabled = p.getBool('reminder_enabled') ?? false;
     reminderHour = (p.getInt('reminder_hour') ?? 21).clamp(0, 23);
     reminderMinute = (p.getInt('reminder_minute') ?? 30).clamp(0, 59);
+    localAiEnabled = p.getBool('local_ai_enabled') ?? false;
 
     final draftsRaw = p.getString('pending_drafts');
     if (draftsRaw != null && draftsRaw.isNotEmpty) {
@@ -2907,6 +2911,7 @@ class AppController extends ChangeNotifier {
         'reminder_enabled': reminderEnabled ? '1' : '0',
         'reminder_hour': reminderHour.toString(),
         'reminder_minute': reminderMinute.toString(),
+        'local_ai_enabled': localAiEnabled ? '1' : '0',
       };
 
   /// Non-destructively imports a Money Manager SQLite backup:
@@ -3259,6 +3264,7 @@ class AppController extends ChangeNotifier {
     await restoreBool('banner_upcoming_sips', (v) => showBannerUpcomingSips = v);
     await restoreBool('banner_insufficient_sip', (v) => showBannerInsufficientSip = v);
     await restoreBool('reminder_enabled', (v) => reminderEnabled = v);
+    await restoreBool('local_ai_enabled', (v) => localAiEnabled = v);
     if (s.containsKey('reminder_hour')) {
       final parsed = int.tryParse(s['reminder_hour'] ?? '');
       if (parsed != null) {
@@ -3363,6 +3369,13 @@ class AppController extends ChangeNotifier {
       reminderMinute = minute.clamp(0, 59);
       await _prefs?.setInt('reminder_minute', reminderMinute);
     }
+    notifyListeners();
+  }
+
+  // ---- ON-DEVICE LOCAL AI MODE (GEMINI NANO SDK) ----
+  Future<void> setLocalAiEnabled(bool enabled) async {
+    localAiEnabled = enabled;
+    await _prefs?.setBool('local_ai_enabled', enabled);
     notifyListeners();
   }
 

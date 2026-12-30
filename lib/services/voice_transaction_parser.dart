@@ -57,6 +57,8 @@ class VoiceTxDraft {
     this.isSaved = false,
     this.receiptPath,
     this.statusWarning,
+    this.suggestedCategory,
+    this.suggestedSubcategory,
   });
 
   final String id;
@@ -73,6 +75,8 @@ class VoiceTxDraft {
   final bool isSaved;
   final String? receiptPath;
   final String? statusWarning;
+  final String? suggestedCategory;
+  final String? suggestedSubcategory;
 
   bool get hasRequiredFields {
     if (amount == null || amount! == 0) return false;
@@ -119,6 +123,10 @@ class VoiceTxDraft {
     bool clearReceiptPath = false,
     String? statusWarning,
     bool clearStatusWarning = false,
+    String? suggestedCategory,
+    bool clearSuggestedCategory = false,
+    String? suggestedSubcategory,
+    bool clearSuggestedSubcategory = false,
   }) {
     return VoiceTxDraft(
       id: id,
@@ -135,6 +143,9 @@ class VoiceTxDraft {
       isSaved: isSaved ?? this.isSaved,
       receiptPath: clearReceiptPath ? null : (receiptPath ?? this.receiptPath),
       statusWarning: clearStatusWarning ? null : (statusWarning ?? this.statusWarning),
+      suggestedCategory: clearSuggestedCategory ? null : (suggestedCategory ?? this.suggestedCategory),
+      suggestedSubcategory:
+          clearSuggestedSubcategory ? null : (suggestedSubcategory ?? this.suggestedSubcategory),
     );
   }
 }
