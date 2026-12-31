@@ -222,6 +222,27 @@
             </intent-filter>
         </receiver>
 
+        <!-- Ledgr Quick Parse Text-Box Widget (4x1, parses into Bell Drafts) -->
+        <receiver
+            android:name=".LedgrQuickInputWidget"
+            android:exported="true"
+            android:label="Ledgr Quick Parse Box">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_quick_input_info" />
+        </receiver>
+        <activity
+            android:name=".QuickInputActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Ledgr.QuickInputOverlay"
+            android:windowSoftInputMode="stateAlwaysVisible|adjustResize" />
+
         <!-- Daily Reminder Notification & Boot Rescheduler -->
         <receiver
             android:name=".DailyReminderReceiver"

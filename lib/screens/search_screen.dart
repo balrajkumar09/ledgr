@@ -8,8 +8,8 @@ import '../widgets/copy_date_dialog.dart';
 import '../widgets/filter_sheet.dart';
 import '../widgets/ledgr_glass.dart';
 import '../widgets/motion.dart';
+import '../widgets/tx_receipt_sheet.dart';
 import '../widgets/tx_row.dart';
-import 'add_tx_sheet.dart';
 import '../widgets/ledgr_header_actions.dart';
 
 class SearchScreen extends StatefulWidget {
@@ -298,7 +298,7 @@ class _SearchScreenState extends State<SearchScreen> {
                             showDate: true,
                             dateLabel: DateFormat('dd MMM yy').format(tx.date),
                             enableSwipeActions: widget.ctrl.swipeMode == SwipeMode.rowActions,
-                            onTap: () => showAddTxSheet(context, ctrl: widget.ctrl, existing: tx),
+                            onTap: () => showTxReceiptSheet(context, ctrl: widget.ctrl, tx: tx),
                             onDelete: () => widget.ctrl.deleteTransaction(tx),
                             onDuplicate: () => copyTransactionWithPrompt(context, ctrl: widget.ctrl, source: tx),
                           );

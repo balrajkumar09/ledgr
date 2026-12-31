@@ -18,6 +18,8 @@ import '../services/loan_engine.dart';
 import '../services/money_manager_excel_service.dart';
 import '../services/money_manager_sqlite_service.dart';
 import '../services/purchase_emi_engine.dart';
+import '../services/reminder_service.dart';
+import '../services/smart_tx_parser.dart';
 import '../services/widget_sync_service.dart';
 
 class AppController extends ChangeNotifier {
@@ -3423,6 +3425,67 @@ class AppController extends ChangeNotifier {
     pendingDrafts = [];
     await _persistPendingDrafts();
     notifyListeners();
+  }
+
+  bool _drainingQuickInputs = false;
+
+  /// Parses queued entries from the Quick Parse Box home-screen widget using the user's
+  /// active parsing mode (offline Regex + history, or on-device Gemini Nano Local AI)
+  /// and saves every parsed transaction directly into [pendingDrafts] (Bell icon).
+  Future<int> processQuickInputQueue({
+    Future<SmartParseResult> Function(String text)? parserOverride,
+  }) async {
+    if (_drainingQuickInputs) return 0;
+    _drainingQuickInputs = true;
+    try {
+      final rawItems = parserOverride != null
+          ? <String>[]
+          : await ReminderService.drainQuickInputQueue();
+      if (rawItems.isEmpty) return 0;
+      return await ingestQuickInputTexts(rawItems, parserOverride: parserOverride);
+    } finally {
+      _drainingQuickInputs = false;
+    }
+  }
+
+  /// Parses a list of raw quick-entry strings and appends all resulting drafts into [pendingDrafts].
+  Future<int> ingestQuickInputTexts(
+    List<String> texts, {
+    Future<SmartParseResult> Function(String text)? parserOverride,
+  }) async {
+    var added = 0;
+    final toAdd = <PendingDraft>[];
+    for (final raw in texts) {
+      final clean = raw.trim();
+      if (clean.isEmpty) continue;
+      final SmartParseResult res;
+      if (parserOverride != null) {
+        res = await parserOverride(clean);
+      } else {
+        res = await parseTextWithActiveMode(
+          text: clean,
+          localAiEnabled: localAiEnabled,
+          accounts: accounts,
+          categories: categories,
+          history: transactions,
+          primaryCurrency: primaryCurrency,
+        );
+      }
+      for (final d in res.drafts) {
+        toAdd.add(
+          PendingDraft.fromVoiceDraft(
+            d,
+            source: res.source,
+            rawText: res.snippet.isNotEmpty ? res.snippet : clean,
+          ),
+        );
+        added++;
+      }
+    }
+    if (toAdd.isNotEmpty) {
+      await upsertPendingDrafts(toAdd);
+    }
+    return added;
   }
 
   // ---- UPCOMING SIPs THIS MONTH & INSUFFICIENT BALANCE ALERTS ----

@@ -7,8 +7,8 @@ import '../theme/ledgr_theme.dart';
 import '../widgets/confirm_delete.dart';
 import '../widgets/copy_date_dialog.dart';
 import '../widgets/motion.dart';
+import '../widgets/tx_receipt_sheet.dart';
 import '../widgets/tx_row.dart';
-import 'add_tx_sheet.dart';
 
 /// Full-screen Tag Manager: create, search, rename, merge, delete tags,
 /// and tap any tag to inspect all transactions carrying that tag.
@@ -484,7 +484,7 @@ class TagTransactionsScreen extends StatelessWidget {
                                             toAccount: tx.toAccountId != null ? ctrl.accountMap[tx.toAccountId!] : null,
                                             category: tx.categoryId != null ? ctrl.categoryMap[tx.categoryId!] : null,
                                             amountText: ctrl.fmt(tx.amount),
-                                            onTap: () => showAddTxSheet(context, ctrl: ctrl, existing: tx),
+                                            onTap: () => showTxReceiptSheet(context, ctrl: ctrl, tx: tx),
                                             onDuplicate: () => copyTransactionWithPrompt(context, ctrl: ctrl, source: tx),
                                             onDelete: () async {
                                               final ok = await confirmDelete(

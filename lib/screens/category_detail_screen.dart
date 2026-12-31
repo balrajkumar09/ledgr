@@ -10,8 +10,8 @@ import '../widgets/category_icon.dart';
 import '../widgets/confirm_delete.dart';
 import '../widgets/copy_date_dialog.dart';
 import '../widgets/motion.dart';
+import '../widgets/tx_receipt_sheet.dart';
 import '../widgets/tx_row.dart';
-import 'add_tx_sheet.dart';
 
 const int _kCatEpochPage = 600;
 
@@ -1072,7 +1072,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                                           onLongPress: () => _toggleTxSelect(tx.id),
                                           onTap: _selecting
                                               ? () => _toggleTxSelect(tx.id)
-                                              : () => showAddTxSheet(context, ctrl: ctrl, existing: tx),
+                                              : () => showTxReceiptSheet(context, ctrl: ctrl, tx: tx),
                                           onDelete: () => ctrl.deleteTransaction(tx),
                                           onDuplicate: () => copyTransactionWithPrompt(context, ctrl: ctrl, source: tx),
                                         );

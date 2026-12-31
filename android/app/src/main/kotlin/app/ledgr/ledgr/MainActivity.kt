@@ -36,6 +36,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var widgetChannel: MethodChannel? = null
     private var speechChannel: MethodChannel? = null
     private var shareOcrChannel: MethodChannel? = null
+    private var remindersChannel: MethodChannel? = null
     private var localAiBridge: LocalAiBridge? = null
     private var speechRecognizer: SpeechRecognizer? = null
     private var pendingMicPermResult: MethodChannel.Result? = null
@@ -46,6 +47,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var pendingSharedImagePath: String? = null
     private var screenOffFlag = false
     private var screenReceiver: BroadcastReceiver? = null
+    private var quickInputReceiver: BroadcastReceiver? = null
 
     private val backupExecutor = Executors.newSingleThreadExecutor()
     private var pendingFolderResult: MethodChannel.Result? = null
@@ -176,7 +178,8 @@ class MainActivity : FlutterFragmentActivity() {
             }
         }
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, remindersChannelName).setMethodCallHandler { call, result ->
+        remindersChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, remindersChannelName)
+        remindersChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
                 "requestNotificationPermission" -> {
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
@@ -215,8 +218,28 @@ class MainActivity : FlutterFragmentActivity() {
                     if (dirty) prefs.edit().putBoolean("dbDirtyFromWidget", false).apply()
                     result.success(dirty)
                 }
+                "drainQuickInputQueue" -> {
+                    val drained = QuickInputQueue.drain(applicationContext)
+                    LedgrWidgetUpdater.updateAll(applicationContext)
+                    result.success(drained)
+                }
                 else -> result.notImplemented()
             }
+        }
+        if (quickInputReceiver == null) {
+            quickInputReceiver = object : BroadcastReceiver() {
+                override fun onReceive(ctx: Context?, intent: Intent?) {
+                    runOnUiThread {
+                        remindersChannel?.invokeMethod("onQuickInputQueued", null)
+                    }
+                }
+            }
+            ContextCompat.registerReceiver(
+                this,
+                quickInputReceiver,
+                IntentFilter(QuickInputQueue.ACTION_QUICK_INPUT_SUBMITTED),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
         }
 
         localAiBridge = LocalAiBridge(applicationContext)
@@ -717,6 +740,13 @@ class MainActivity : FlutterFragmentActivity() {
             }
         }
         screenReceiver = null
+        quickInputReceiver?.let {
+            try {
+                unregisterReceiver(it)
+            } catch (_: IllegalArgumentException) {
+            }
+        }
+        quickInputReceiver = null
         backupExecutor.shutdown()
         super.onDestroy()
     }

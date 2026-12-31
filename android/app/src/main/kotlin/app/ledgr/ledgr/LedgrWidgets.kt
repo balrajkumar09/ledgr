@@ -73,6 +73,7 @@ object LedgrWidgetUpdater {
             LedgrBudgetPaceWidget::class.java,
             LedgrStreakWidget::class.java,
             LedgrQuickLogWidget::class.java,
+            LedgrQuickInputWidget::class.java,
         )
         for (cls in providers) {
             val ids = mgr.getAppWidgetIds(ComponentName(context, cls))

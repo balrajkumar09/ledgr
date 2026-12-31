@@ -15,6 +15,7 @@ import '../widgets/investment_panel.dart';
 import '../widgets/loan_panel.dart';
 import '../widgets/motion.dart';
 import '../widgets/purchase_emi_panel.dart';
+import '../widgets/tx_receipt_sheet.dart';
 import '../widgets/tx_row.dart';
 import 'account_form_sheet.dart';
 import 'add_tx_sheet.dart';
@@ -1413,7 +1414,12 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                                               onLongPress: () => _toggleSelect(tx.id),
                                               onTap: _selecting
                                                   ? () => _toggleSelect(tx.id)
-                                                  : () => showAddTxSheet(context, ctrl: ctrl, existing: tx),
+                                                  : () => showTxReceiptSheet(
+                                                        context,
+                                                        ctrl: ctrl,
+                                                        tx: tx,
+                                                        balanceAfterText: balAfter != null ? ctrl.fmt(balAfter, showDecimals: false) : null,
+                                                      ),
                                               onDelete: () => ctrl.deleteTransaction(tx),
                                               onDuplicate: () => copyTransactionWithPrompt(context, ctrl: ctrl, source: tx),
                                             ),

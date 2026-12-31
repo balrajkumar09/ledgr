@@ -40,4 +40,26 @@ class ReminderService {
       return false;
     }
   }
+
+  /// Drains raw text entries submitted from the Quick Parse Box home-screen widget.
+  static Future<List<String>> drainQuickInputQueue() async {
+    if (!Platform.isAndroid) return const [];
+    try {
+      final list = await _channel.invokeListMethod<String>('drainQuickInputQueue');
+      return list ?? const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Registers a live listener so submissions from the Quick Parse Box widget parse
+  /// immediately into drafts whenever the app process is already alive.
+  static void setQuickInputListener(VoidCallback onQueued) {
+    if (!Platform.isAndroid) return;
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'onQuickInputQueued') {
+        onQueued();
+      }
+    });
+  }
 }

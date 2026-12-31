@@ -3,7 +3,6 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import '../models/investment_models.dart';
 import '../models/models.dart';
-import '../screens/add_tx_sheet.dart';
 import '../services/formatters.dart';
 import '../state/app_controller.dart';
 import '../theme/ledgr_theme.dart';
@@ -11,6 +10,7 @@ import 'category_icon.dart';
 import 'copy_date_dialog.dart';
 import 'entity_pickers.dart';
 import 'motion.dart';
+import 'tx_receipt_sheet.dart';
 import 'tx_row.dart';
 
 const Color _kInvestColor = Color(0xFF10B981);
@@ -1653,7 +1653,7 @@ class _InvestmentSipDetailSheet extends StatelessWidget {
                             category: tx.categoryId != null ? ctrl.categoryMap[tx.categoryId!] : null,
                             amountText: ctrl.fmt(tx.amount),
                             enableSwipeActions: false,
-                            onTap: () => showAddTxSheet(context, ctrl: ctrl, existing: tx),
+                            onTap: () => showTxReceiptSheet(context, ctrl: ctrl, tx: tx),
                             onDelete: () => ctrl.deleteTransaction(tx),
                             onDuplicate: () => copyTransactionWithPrompt(context, ctrl: ctrl, source: tx),
                           );

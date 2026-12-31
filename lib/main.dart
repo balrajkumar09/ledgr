@@ -43,6 +43,11 @@ class _LedgrAppState extends State<LedgrApp> {
   @override
   void initState() {
     super.initState();
+    ReminderService.setQuickInputListener(() {
+      widget.ctrl.processQuickInputQueue();
+    });
+    // Drain any entries submitted from the Quick Parse Box widget while the app was closed.
+    widget.ctrl.processQuickInputQueue();
     _lifecycle = AppLifecycleListener(
       onResume: () async {
         // Reload if the Quick-Tap home-screen widget inserted a transaction while backgrounded.
@@ -50,6 +55,8 @@ class _LedgrAppState extends State<LedgrApp> {
         if (widgetDirty) {
           await widget.ctrl.reloadAll();
         }
+        // Parse any entries submitted from the Quick Parse Box widget straight into Bell Drafts.
+        await widget.ctrl.processQuickInputQueue();
         // Never re-lock while a biometric/PIN dialog or system picker is active.
         if (BiometricService.instance.isAuthenticating) return;
         if (widget.ctrl.suppressNextAutoLock) {

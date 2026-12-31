@@ -9,8 +9,8 @@ import '../widgets/charts.dart';
 import '../widgets/copy_date_dialog.dart';
 import '../widgets/ledgr_glass.dart';
 import '../widgets/motion.dart';
+import '../widgets/tx_receipt_sheet.dart';
 import '../widgets/tx_row.dart';
-import 'add_tx_sheet.dart';
 import 'budgets_sheet.dart';
 import 'category_detail_screen.dart';
 import '../widgets/ledgr_header_actions.dart';
@@ -613,8 +613,12 @@ class _ChartPanel extends StatelessWidget {
                                 dateLabel: DateFormat('dd MMM yyyy').format(tx.date),
                                 enableSwipeActions: false,
                                 onTap: () {
+                                  final hostCtx = Navigator.of(context, rootNavigator: true).context;
                                   Navigator.pop(context);
-                                  showAddTxSheet(context, ctrl: ctrl, existing: tx);
+                                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                                    if (!hostCtx.mounted) return;
+                                    showTxReceiptSheet(hostCtx, ctrl: ctrl, tx: tx);
+                                  });
                                 },
                                 onDelete: () => ctrl.deleteTransaction(tx),
                                 onDuplicate: () => copyTransactionWithPrompt(context, ctrl: ctrl, source: tx),

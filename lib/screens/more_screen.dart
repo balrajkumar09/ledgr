@@ -524,7 +524,7 @@ class _MoreScreenState extends State<MoreScreen> {
                     icon: Icons.widgets_rounded,
                     color: p.accent,
                     title: 'Home Screen Widgets',
-                    subtitle: '12 widgets · Incl. Quick-Tap Log (no app open)',
+                    subtitle: '13 widgets · Quick-Tap Log & Quick Parse Box',
                     onTap: () => _showWidgetsGuide(context),
                   ),
                 ],
@@ -1321,15 +1321,16 @@ class _MoreScreenState extends State<MoreScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('HOME SCREEN WIDGETS (12)', style: microLabel(p.accent, size: 9.5)),
+                  Text('HOME SCREEN WIDGETS (13)', style: microLabel(p.accent, size: 9.5)),
                   const SizedBox(height: 6),
                   Text(
                     'Long-press your home screen → tap Widgets → scroll to Ledgr. '
-                    'Turning on Privacy Mode masks every number across all 12 widgets.',
+                    'Turning on Privacy Mode masks every number across all 13 widgets.',
                     style: TextStyle(color: p.textSecondary, fontSize: 12.6, height: 1.42),
                   ),
                   const SizedBox(height: 12),
                   Text(
+                    '• Quick Parse Box (4×1) — Tap & type e.g. "chai 40 hdfc bank", hit Send; auto-parses into Bell Drafts\n'
                     '• Quick-Tap Log (4×2) — Instant 1-tap logging from your Quick Templates without opening the app\n'
                     '• Balance Overview (4×2) — Net worth, income, expense, budget & quick add\n'
                     '• Quick Add Bar (4×1) — One-tap + Expense, + Income, + Transfer & Stats\n'

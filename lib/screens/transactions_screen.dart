@@ -14,6 +14,7 @@ import '../widgets/ledgr_glass.dart';
 import '../widgets/ledgr_header_actions.dart';
 import '../widgets/motion.dart';
 import '../widgets/purchase_emi_panel.dart';
+import '../widgets/tx_receipt_sheet.dart';
 import '../widgets/tx_row.dart';
 import 'add_tx_sheet.dart';
 import 'budgets_sheet.dart';
@@ -2470,7 +2471,7 @@ class _DailyListView extends StatelessWidget {
                         onLongPress: () => onToggleSelect(tx.id),
                         onTap: selecting
                             ? () => onToggleSelect(tx.id)
-                            : () => showAddTxSheet(context, ctrl: ctrl, existing: tx),
+                            : () => showTxReceiptSheet(context, ctrl: ctrl, tx: tx),
                         onDelete: () => ctrl.deleteTransaction(tx),
                         onDuplicate: () => copyTransactionWithPrompt(context, ctrl: ctrl, source: tx),
                       );
@@ -2743,7 +2744,7 @@ class _CalendarView extends StatelessWidget {
                   onLongPress: () => onToggleSelect(tx.id),
                   onTap: selecting
                       ? () => onToggleSelect(tx.id)
-                      : () => showAddTxSheet(context, ctrl: ctrl, existing: tx),
+                      : () => showTxReceiptSheet(context, ctrl: ctrl, tx: tx),
                   onDelete: () => ctrl.deleteTransaction(tx),
                   onDuplicate: () => copyTransactionWithPrompt(context, ctrl: ctrl, source: tx),
                 );
@@ -3221,7 +3222,7 @@ class _NotesView extends StatelessWidget {
                   onLongPress: () => onToggleSelect(tx.id),
                   onTap: selecting
                       ? () => onToggleSelect(tx.id)
-                      : () => showAddTxSheet(context, ctrl: ctrl, existing: tx),
+                      : () => showTxReceiptSheet(context, ctrl: ctrl, tx: tx),
                   onDelete: () => ctrl.deleteTransaction(tx),
                   onDuplicate: () => copyTransactionWithPrompt(context, ctrl: ctrl, source: tx),
                 );
