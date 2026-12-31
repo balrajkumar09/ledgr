@@ -640,8 +640,13 @@ class AppController extends ChangeNotifier {
     );
   }
 
-  String fmtCompact(double v) {
-    return formatCompact(v, currencyCode: primaryCurrency, indianGrouping: indianGrouping);
+  String fmtCompact(double v, {bool allowHide = true}) {
+    return formatCompact(
+      v,
+      currencyCode: primaryCurrency,
+      indianGrouping: indianGrouping,
+      obscure: allowHide && hideBalances,
+    );
   }
 
   // ---- SETTINGS SETTERS ----

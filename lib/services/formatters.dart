@@ -36,12 +36,18 @@ String formatMoney(
 }
 
 /// Compact amount for tight calendar cells & chart labels (e.g. 1.2k, 4.5L).
-String formatCompact(double value, {String currencyCode = 'INR', bool indianGrouping = true}) {
-  final abs = value.abs();
+String formatCompact(
+  double value, {
+  String currencyCode = 'INR',
+  bool indianGrouping = true,
+  bool obscure = false,
+}) {
   final info = kDefaultCurrencies.firstWhere(
     (c) => c.code == currencyCode,
     orElse: () => kDefaultCurrencies.first,
   );
+  if (obscure) return '${info.symbol}•••';
+  final abs = value.abs();
   final sign = value < 0 ? '-' : '';
   if (indianGrouping && currencyCode == 'INR') {
     if (abs >= 10000000) return '$sign${info.symbol}${(abs / 10000000).toStringAsFixed(1)}Cr';

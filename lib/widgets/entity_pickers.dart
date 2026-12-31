@@ -305,7 +305,7 @@ class _AccountPickerBodyState extends State<_AccountPickerBody> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(a.name, style: TextStyle(color: p.textPrimary, fontSize: 13, fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis),
-                      Text(widget.ctrl.fmt(a.balance, allowHide: false), style: TextStyle(color: p.textSecondary, fontSize: 11)),
+                      Text(widget.ctrl.fmt(a.balance), style: TextStyle(color: p.textSecondary, fontSize: 11)),
                     ],
                   ),
                 ),
@@ -951,7 +951,7 @@ Future<Bookmark?> showBookmarkPickerSheet(BuildContext context, {required AppCon
                       leading: CategoryBadge(iconName: cat?.iconName ?? 'bolt', color: cat?.color ?? p.warning, size: 36, radius: 10),
                       title: Text(bm.label, style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700)),
                       subtitle: Text('${cat?.name ?? bm.type.name} · ${acc?.name ?? ''}', style: TextStyle(color: p.textSecondary, fontSize: 11.5)),
-                      trailing: Text(ctrl.fmt(bm.amount, allowHide: false), style: numericStyle(color: p.textPrimary, size: 13.5)),
+                      trailing: Text(ctrl.fmt(bm.amount), style: numericStyle(color: p.textPrimary, size: 13.5)),
                       onTap: () => Navigator.pop(context, bm),
                     );
                   },

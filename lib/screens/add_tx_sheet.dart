@@ -875,7 +875,7 @@ class _AddTxSheetState extends State<AddTxSheet> {
               const SizedBox(width: 6),
               _FormChip(
                 icon: Icons.percent_rounded,
-                label: feeVal != 0 ? 'Fee: ${widget.ctrl.fmtCompact(feeVal)}' : 'Fee',
+                label: feeVal != 0 ? 'Fee: ${widget.ctrl.fmtCompact(feeVal, allowHide: false)}' : 'Fee',
                 highlight: _showFeeField || feeVal != 0,
                 onTap: () {
                   HapticFeedback.selectionClick();

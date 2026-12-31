@@ -2889,7 +2889,7 @@ class _MonthlyOverviewState extends State<_MonthlyOverview> {
                       const SizedBox(width: 10),
                     ],
                     Text(
-                      'Net ${hiNet >= 0 ? '+' : ''}${ctrl.fmtCompact(hiNet)}',
+                      'Net ${ctrl.hideBalances ? '' : (hiNet >= 0 ? '+' : '')}${ctrl.fmtCompact(hiNet)}',
                       style: numericStyle(color: hiNet >= 0 ? p.textPrimary : p.expense, size: 12),
                     ),
                   ],

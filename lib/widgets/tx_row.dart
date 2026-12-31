@@ -226,12 +226,14 @@ class TxRow extends StatelessWidget {
                 ),
                 if (tx.currency != null && tx.originalAmount != null)
                   Text(
-                    '${tx.originalAmount == tx.originalAmount!.roundToDouble() ? tx.originalAmount!.toStringAsFixed(0) : tx.originalAmount!.toStringAsFixed(2)} ${tx.currency}',
+                    amountText.contains('•••')
+                        ? '•••• ${tx.currency}'
+                        : '${tx.originalAmount == tx.originalAmount!.roundToDouble() ? tx.originalAmount!.toStringAsFixed(0) : tx.originalAmount!.toStringAsFixed(2)} ${tx.currency}',
                     style: TextStyle(color: p.warning, fontSize: 9.5, fontWeight: FontWeight.w600),
                   ),
                 if (tx.fee > 0)
                   Text(
-                    'fee ${tx.fee.toStringAsFixed(0)}',
+                    amountText.contains('•••') ? 'fee ••' : 'fee ${tx.fee.toStringAsFixed(0)}',
                     style: TextStyle(color: p.textTertiary, fontSize: 10.5),
                   ),
                 if (balanceAfterText != null)
