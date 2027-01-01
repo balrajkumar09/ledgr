@@ -510,17 +510,11 @@ class _InsightsScreenState extends State<InsightsScreen> {
                     children: [
                       Text(
                         'Insights',
-                        style: TextStyle(
-                          color: p.textPrimary,
-                          fontSize: 23,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.5,
-                        ),
+                        style: displayHeadingStyle(p, size: 23, weight: FontWeight.w800),
                       ),
                       const SizedBox(width: 8),
                       LedgrGlassIconBtn(
                         size: 30,
-                        radius: 10,
                         icon: Icons.tune_rounded,
                         iconColor: p.textSecondary,
                         tooltip: 'Customise insights',
@@ -532,7 +526,12 @@ class _InsightsScreenState extends State<InsightsScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 6),
                         child: Text(
                           DateFormat('MMM yyyy').format(_month),
-                          style: TextStyle(color: p.textPrimary, fontSize: 12.6, fontWeight: FontWeight.w700),
+                          style: TextStyle(
+                            fontFamily: p.monoFont,
+                            color: p.textPrimary,
+                            fontSize: p.monoFont != null ? 11.4 : 12.6,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                       _monthBtn(p, Icons.chevron_right_rounded, () => _shiftMonth(1)),
@@ -552,23 +551,29 @@ class _InsightsScreenState extends State<InsightsScreen> {
                           padding: const EdgeInsets.only(right: 8),
                           child: BouncyTap(
                             onTap: () {
-                              HapticFeedback.selectionClick();
                               setState(() => _subTab = i);
                               widget.onSubTabChanged?.call(i);
                             },
                             child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 180),
+                              duration: ledgrReducedMotion(context)
+                                  ? Duration.zero
+                                  : const Duration(milliseconds: 180),
                               padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
                               decoration: BoxDecoration(
                                 color: active ? p.accent : p.surfaceElevated,
-                                borderRadius: BorderRadius.circular(13),
-                                border: Border.all(color: active ? p.accent : p.border),
+                                borderRadius: BorderRadius.circular(p.isSharpMono ? 4 : 13),
+                                border: Border.all(
+                                  color: active ? p.accent : (p.isMono ? p.borderStrong : p.border),
+                                ),
                               ),
                               child: Text(
                                 _tabs[i],
                                 style: TextStyle(
-                                  color: active ? Colors.white : p.textSecondary,
-                                  fontSize: 11.8,
+                                  fontFamily: p.monoFont,
+                                  color: active
+                                      ? (p.isMono ? p.accentInk : Colors.white)
+                                      : p.textSecondary,
+                                  fontSize: p.monoFont != null ? 10.6 : 11.8,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -585,7 +590,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
                     scrollDirection: Axis.horizontal,
                     child: Row(
                       children: [
-                        Text('RANGE  ', style: microLabel(p.textTertiary, size: 8.8, spacing: 1.0)),
+                        Text('RANGE  ', style: monoLabelStyle(p, size: 8.8, spacing: 1.0)),
                         ...InsightsRangePreset.values.map((preset) {
                           final active = _rangePreset == preset;
                           final text = (preset == InsightsRangePreset.custom && active)
@@ -598,11 +603,13 @@ class _InsightsScreenState extends State<InsightsScreen> {
                             child: GestureDetector(
                               onTap: () => _selectRange(preset),
                               child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 150),
+                                duration: ledgrReducedMotion(context)
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 150),
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
                                 decoration: BoxDecoration(
                                   color: active ? p.accent.withValues(alpha: 0.18) : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(9),
+                                  borderRadius: BorderRadius.circular(p.isSharpMono ? 4 : 9),
                                   border: Border.all(
                                     color: active ? p.accent : p.border,
                                   ),
@@ -610,8 +617,9 @@ class _InsightsScreenState extends State<InsightsScreen> {
                                 child: Text(
                                   text,
                                   style: TextStyle(
+                                    fontFamily: p.monoFont,
                                     color: active ? p.accent : p.textSecondary,
-                                    fontSize: 10.6,
+                                    fontSize: p.monoFont != null ? 9.8 : 10.6,
                                     fontWeight: active ? FontWeight.w800 : FontWeight.w600,
                                   ),
                                 ),

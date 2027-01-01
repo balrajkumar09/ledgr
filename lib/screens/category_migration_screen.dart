@@ -448,7 +448,7 @@ class _CategoryMigrationScreenState extends State<CategoryMigrationScreen> {
             (_subScope != MigrationSubScope.specific || _srcSubs.isNotEmpty);
 
         return Scaffold(
-          backgroundColor: p.bg,
+          backgroundColor: p.scaffoldBg,
           appBar: AppBar(title: const Text('Migrate Categories')),
           body: Column(
             children: [

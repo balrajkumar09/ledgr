@@ -29,7 +29,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
       builder: (context, _) {
         final list = widget.ctrl.categoriesFor(_tab);
         return Scaffold(
-          backgroundColor: p.bg,
+          backgroundColor: p.scaffoldBg,
           appBar: AppBar(
             title: const Text('Categories'),
             actions: [

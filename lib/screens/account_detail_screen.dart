@@ -658,7 +658,7 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
         final account = ctrl.accountMap[widget.accountId];
         if (account == null) {
           return Scaffold(
-            backgroundColor: p.bg,
+            backgroundColor: p.scaffoldBg,
             appBar: AppBar(),
             body: Center(child: Text('Account removed', style: TextStyle(color: p.textSecondary))),
           );
@@ -702,7 +702,7 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
             if (!didPop && _selecting) _clearSelection();
           },
           child: Scaffold(
-            backgroundColor: p.bg,
+            backgroundColor: p.scaffoldBg,
             appBar: _selecting
                 ? AppBar(
                     backgroundColor: p.accent.withValues(alpha: 0.14),

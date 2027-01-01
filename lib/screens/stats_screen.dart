@@ -213,8 +213,19 @@ class _StatsScreenState extends State<StatsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Analytics', style: TextStyle(color: p.textPrimary, fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
-                        Text(periodLabel, style: TextStyle(color: p.textSecondary, fontSize: 12, fontWeight: FontWeight.w600)),
+                        Text(
+                          'Analytics',
+                          style: displayHeadingStyle(p, size: 24, weight: FontWeight.w800),
+                        ),
+                        Text(
+                          periodLabel,
+                          style: TextStyle(
+                            fontFamily: p.monoFont,
+                            color: p.textSecondary,
+                            fontSize: p.monoFont != null ? 10.8 : 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ],
                     ),
                   ),

@@ -557,9 +557,9 @@ class _CloudBackupScreenState extends State<CloudBackupScreen> {
     final busy = _working || st.isBusy;
 
     return Scaffold(
-      backgroundColor: p.bg,
+      backgroundColor: p.scaffoldBg,
       appBar: AppBar(
-        backgroundColor: p.bg,
+        backgroundColor: p.scaffoldBg,
         surfaceTintColor: Colors.transparent,
         title: Text(
           'Cloud Backup & Restore',

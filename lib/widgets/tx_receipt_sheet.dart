@@ -289,9 +289,11 @@ class _TxReceiptSheetState extends State<TxReceiptSheet> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
-                      color: typeColor.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(99),
-                      border: Border.all(color: typeColor.withValues(alpha: 0.32)),
+                      color: p.isMono ? p.surfaceElevated : typeColor.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(p.isSharpMono ? 4 : 99),
+                      border: Border.all(
+                        color: p.isMono ? p.borderStrong : typeColor.withValues(alpha: 0.32),
+                      ),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -301,8 +303,9 @@ class _TxReceiptSheetState extends State<TxReceiptSheet> {
                         Text(
                           typeLabel,
                           style: TextStyle(
+                            fontFamily: p.monoFont,
                             color: typeColor,
-                            fontSize: 11,
+                            fontSize: p.monoFont != null ? 10.0 : 11,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 0.8,
                           ),
@@ -312,13 +315,15 @@ class _TxReceiptSheetState extends State<TxReceiptSheet> {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    'RECEIPT',
-                    style: TextStyle(
-                      color: p.textTertiary,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.4,
-                    ),
+                    p.isMono ? 'Receipt' : 'RECEIPT',
+                    style: p.isMono
+                        ? editorialSerifStyle(p, size: 17, color: p.textSecondary)
+                        : TextStyle(
+                            color: p.textTertiary,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.4,
+                          ),
                   ),
                   if (tx.isStarred) ...[
                     const SizedBox(width: 6),
@@ -352,14 +357,32 @@ class _TxReceiptSheetState extends State<TxReceiptSheet> {
                     Material(
                       color: Colors.transparent,
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(22),
+                        borderRadius: BorderRadius.circular(p.isSharpMono ? 4 : 22),
                         onTap: _openEdit,
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
                           decoration: BoxDecoration(
-                            color: typeColor.withValues(alpha: p.isDark ? 0.10 : 0.07),
-                            borderRadius: BorderRadius.circular(22),
-                            border: Border.all(color: typeColor.withValues(alpha: 0.22)),
+                            gradient: p.isAtelier
+                                ? RadialGradient(
+                                    center: Alignment.center,
+                                    radius: 1.1,
+                                    colors: [
+                                      typeColor.withValues(alpha: p.isDark ? 0.24 : 0.16),
+                                      p.surfaceElevated.withValues(alpha: 0.4),
+                                    ],
+                                  )
+                                : null,
+                            color: p.isAtelier
+                                ? null
+                                : (p.isMono
+                                    ? p.surfaceElevated
+                                    : typeColor.withValues(alpha: p.isDark ? 0.10 : 0.07)),
+                            borderRadius: BorderRadius.circular(p.isSharpMono ? 4 : 22),
+                            border: Border.all(
+                              color: p.isMono
+                                  ? p.borderStrong
+                                  : typeColor.withValues(alpha: 0.22),
+                            ),
                           ),
                           child: Column(
                             children: [

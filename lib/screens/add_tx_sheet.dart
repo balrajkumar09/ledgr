@@ -968,161 +968,224 @@ class _AddTxSheetState extends State<AddTxSheet> {
     return ListenableBuilder(
       listenable: widget.ctrl,
       builder: (context, _) {
+        final isEditorialDarkHdr = p.isMono && !p.isDark;
+        final hdrFg = isEditorialDarkHdr ? Colors.white : p.textPrimary;
+        final hdrFgMuted = isEditorialDarkHdr ? Colors.white.withValues(alpha: 0.72) : p.textTertiary;
+
         return Container(
           constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.94),
           decoration: BoxDecoration(
             color: p.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(p.isSharpMono ? 8 : 28)),
             border: Border(top: BorderSide(color: p.borderStrong)),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: 8),
-              Container(width: 36, height: 4, decoration: BoxDecoration(color: p.borderStrong, borderRadius: BorderRadius.circular(2))),
-
-              // Top Quick Toolbar moved ABOVE amount (saves vertical space for one-hand reachability)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 4, 10, 0),
-                child: Row(
-                  children: [
-                    Text(
-                      isNoteMode
-                          ? 'ADD NOTE FOR DATE'
-                          : (widget.voiceDraft != null
-                              ? 'VOICE DRAFT'
-                              : (widget.existing != null
-                                  ? 'EDIT'
-                                  : (widget.prefillTemplate != null ? 'COPY' : 'NEW'))),
-                      style: microLabel(p.textTertiary, size: 9.5),
-                    ),
-                    const Spacer(),
-                    if (!isNoteMode) ...[
-                      _toolIconBtn(p: p, icon: Icons.collections_bookmark_rounded, tooltip: 'Find bookmarked templates', color: p.accent, onTap: _openBookmarks),
-                      _toolIconBtn(
-                        p: p,
-                        icon: _isStarred ? Icons.star_rounded : Icons.star_border_rounded,
-                        tooltip: _isStarred ? 'Starred (saved)' : 'Star this transaction',
-                        color: _isStarred ? p.warning : p.textSecondary,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          setState(() => _isStarred = !_isStarred);
-                        },
-                      ),
-                      if (widget.existing == null)
-                        _toolIconBtn(
-                          p: p,
-                          icon: _saveAsBookmark ? Icons.bookmark_added_rounded : Icons.bookmark_add_outlined,
-                          tooltip: _saveAsBookmark ? 'Will save as template' : 'Save as quick template',
-                          color: _saveAsBookmark ? p.income : p.textSecondary,
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            setState(() => _saveAsBookmark = !_saveAsBookmark);
-                          },
+          child: ClipRRect(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(p.isSharpMono ? 8 : 28)),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Theme-aware header stage: Classic flat, Atelier radial mode glow, Mono full-bleed tint
+                Container(
+                  decoration: p.isClassic
+                      ? null
+                      : BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: p.isMono
+                                ? [
+                                    p.entryHeaderStart ?? p.heroStart,
+                                    p.entryHeaderEnd ?? p.surface,
+                                  ]
+                                : [
+                                    _modeColor.withValues(alpha: p.isDark ? 0.24 : 0.16),
+                                    p.surface,
+                                  ],
+                          ),
+                          border: p.isMono
+                              ? Border(bottom: BorderSide(color: p.borderStrong, width: 0.8))
+                              : null,
                         ),
-                    ] else
-                      _toolIconBtn(
-                        p: p,
-                        icon: _notePinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
-                        tooltip: 'Pin note',
-                        color: _notePinned ? p.warning : p.textSecondary,
-                        onTap: () => setState(() => _notePinned = !_notePinned),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(height: 8),
+                      Container(
+                        width: 36,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: isEditorialDarkHdr ? Colors.white.withValues(alpha: 0.36) : p.borderStrong,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
                       ),
-                    _toolIconBtn(
-                      p: p,
-                      icon: Icons.close_rounded,
-                      tooltip: 'Close',
-                      color: p.textSecondary,
-                      onTap: () {
-                        _removeNoteOverlay();
-                        Navigator.pop(context);
-                      },
-                    ),
-                  ],
-                ),
-              ),
 
-              if (!isNoteMode)
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    _removeNoteOverlay();
-                    FocusScope.of(context).unfocus();
-                    setState(() => _showKeypad = true);
-                  },
-                  child: Container(
-                    width: double.infinity,
-                    color: Colors.transparent,
-                    padding: const EdgeInsets.fromLTRB(18, 2, 18, 4),
-                    child: Column(
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.center,
+                      // Top Quick Toolbar moved ABOVE amount (saves vertical space for one-hand reachability)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 4, 10, 0),
+                        child: Row(
                           children: [
-                            // Compact currency / reward-points selector pill
-                            BouncyTap(
-                              onTap: _pickTxCurrency,
-                              scaleFactor: 0.94,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                margin: const EdgeInsets.only(right: 6),
-                                decoration: BoxDecoration(
-                                  color: _isForeignCurrency
-                                      ? p.warning.withValues(alpha: 0.16)
-                                      : p.surfaceElevated,
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(
-                                    color: _isForeignCurrency ? p.warning.withValues(alpha: 0.5) : p.border,
-                                  ),
+                            Text(
+                              isNoteMode
+                                  ? 'ADD NOTE FOR DATE'
+                                  : (widget.voiceDraft != null
+                                      ? 'VOICE DRAFT'
+                                      : (widget.existing != null
+                                          ? 'EDIT'
+                                          : (widget.prefillTemplate != null ? 'COPY' : 'NEW'))),
+                              style: microLabel(hdrFgMuted, size: 9.5, fontFamily: p.monoFont),
+                            ),
+                            const Spacer(),
+                            if (!isNoteMode) ...[
+                              _toolIconBtn(
+                                p: p,
+                                icon: Icons.collections_bookmark_rounded,
+                                tooltip: 'Find bookmarked templates',
+                                color: isEditorialDarkHdr ? Colors.white : p.accent,
+                                onTap: _openBookmarks,
+                              ),
+                              _toolIconBtn(
+                                p: p,
+                                icon: _isStarred ? Icons.star_rounded : Icons.star_border_rounded,
+                                tooltip: _isStarred ? 'Starred (saved)' : 'Star this transaction',
+                                color: _isStarred
+                                    ? (isEditorialDarkHdr ? const Color(0xFFFDE68A) : p.warning)
+                                    : (isEditorialDarkHdr ? Colors.white70 : p.textSecondary),
+                                onTap: () {
+                                  HapticFeedback.lightImpact();
+                                  setState(() => _isStarred = !_isStarred);
+                                },
+                              ),
+                              if (widget.existing == null)
+                                _toolIconBtn(
+                                  p: p,
+                                  icon: _saveAsBookmark ? Icons.bookmark_added_rounded : Icons.bookmark_add_outlined,
+                                  tooltip: _saveAsBookmark ? 'Will save as template' : 'Save as quick template',
+                                  color: _saveAsBookmark
+                                      ? (isEditorialDarkHdr ? const Color(0xFF6EE7B7) : p.income)
+                                      : (isEditorialDarkHdr ? Colors.white70 : p.textSecondary),
+                                  onTap: () {
+                                    HapticFeedback.lightImpact();
+                                    setState(() => _saveAsBookmark = !_saveAsBookmark);
+                                  },
                                 ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
+                            ] else
+                              _toolIconBtn(
+                                p: p,
+                                icon: _notePinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
+                                tooltip: 'Pin note',
+                                color: _notePinned ? p.warning : (isEditorialDarkHdr ? Colors.white70 : p.textSecondary),
+                                onTap: () => setState(() => _notePinned = !_notePinned),
+                              ),
+                            _toolIconBtn(
+                              p: p,
+                              icon: Icons.close_rounded,
+                              tooltip: 'Close',
+                              color: isEditorialDarkHdr ? Colors.white70 : p.textSecondary,
+                              onTap: () {
+                                _removeNoteOverlay();
+                                Navigator.pop(context);
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      if (!isNoteMode)
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            _removeNoteOverlay();
+                            FocusScope.of(context).unfocus();
+                            setState(() => _showKeypad = true);
+                          },
+                          child: Container(
+                            width: double.infinity,
+                            color: Colors.transparent,
+                            padding: EdgeInsets.fromLTRB(18, p.isClassic ? 2 : 6, 18, p.isClassic ? 4 : 10),
+                            child: Column(
+                              children: [
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.center,
                                   children: [
-                                    Text(
-                                      activeSym,
-                                      style: numericStyle(
-                                        color: _isForeignCurrency ? p.warning : _modeColor,
-                                        size: 16,
-                                        weight: FontWeight.w800,
+                                    // Compact currency / reward-points selector pill
+                                    BouncyTap(
+                                      onTap: _pickTxCurrency,
+                                      scaleFactor: 0.94,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                        margin: const EdgeInsets.only(right: 6),
+                                        decoration: BoxDecoration(
+                                          color: isEditorialDarkHdr
+                                              ? Colors.white.withValues(alpha: 0.16)
+                                              : (_isForeignCurrency
+                                                  ? p.warning.withValues(alpha: 0.16)
+                                                  : p.surfaceElevated),
+                                          borderRadius: BorderRadius.circular(p.isSharpMono ? 4 : 10),
+                                          border: Border.all(
+                                            color: isEditorialDarkHdr
+                                                ? Colors.white.withValues(alpha: 0.30)
+                                                : (_isForeignCurrency ? p.warning.withValues(alpha: 0.5) : p.border),
+                                          ),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              activeSym,
+                                              style: numericStyle(
+                                                fontFamily: p.displayFont,
+                                                color: isEditorialDarkHdr
+                                                    ? Colors.white
+                                                    : (_isForeignCurrency ? p.warning : _modeColor),
+                                                size: 16,
+                                                weight: FontWeight.w800,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 2),
+                                            Icon(
+                                              Icons.keyboard_arrow_down_rounded,
+                                              size: 14,
+                                              color: isEditorialDarkHdr
+                                                  ? Colors.white70
+                                                  : (_isForeignCurrency ? p.warning : p.textTertiary),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
-                                    const SizedBox(width: 2),
-                                    Icon(
-                                      Icons.keyboard_arrow_down_rounded,
-                                      size: 14,
-                                      color: _isForeignCurrency ? p.warning : p.textTertiary,
+                                    Flexible(
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: AnimatedContainer(
+                                          duration: const Duration(milliseconds: 140),
+                                          padding: _replaceOnNextDigit && _expr.isNotEmpty
+                                              ? const EdgeInsets.symmetric(horizontal: 6, vertical: 1)
+                                              : EdgeInsets.zero,
+                                          decoration: _replaceOnNextDigit && _expr.isNotEmpty
+                                              ? BoxDecoration(
+                                                  color: (isEditorialDarkHdr ? Colors.white : _modeColor)
+                                                      .withValues(alpha: p.isDark ? 0.24 : 0.16),
+                                                  borderRadius: BorderRadius.circular(p.isSharpMono ? 4 : 10),
+                                                )
+                                              : null,
+                                          child: Text(
+                                            _expr.isEmpty ? '0' : _expr,
+                                            style: numericStyle(
+                                              fontFamily: p.displayFont,
+                                              color: _expr.isEmpty
+                                                  ? hdrFgMuted
+                                                  : (eval < 0
+                                                      ? (isEditorialDarkHdr ? const Color(0xFFFDE68A) : p.warning)
+                                                      : hdrFg),
+                                              size: p.isClassic ? 36 : 42,
+                                              weight: FontWeight.w800,
+                                              letterSpacing: -1.4,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
                                     ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            Flexible(
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 140),
-                                  padding: _replaceOnNextDigit && _expr.isNotEmpty
-                                      ? const EdgeInsets.symmetric(horizontal: 6, vertical: 1)
-                                      : EdgeInsets.zero,
-                                  decoration: _replaceOnNextDigit && _expr.isNotEmpty
-                                      ? BoxDecoration(
-                                          color: _modeColor.withValues(alpha: p.isDark ? 0.24 : 0.16),
-                                          borderRadius: BorderRadius.circular(10),
-                                        )
-                                      : null,
-                                  child: Text(
-                                    _expr.isEmpty ? '0' : _expr,
-                                    style: numericStyle(
-                                      color: _expr.isEmpty ? p.textTertiary : (eval < 0 ? p.warning : p.textPrimary),
-                                      size: 36,
-                                      weight: FontWeight.w800,
-                                      letterSpacing: -1.2,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
                           ],
                         ),
                         if (_isForeignCurrency && eval != 0)
@@ -1136,6 +1199,9 @@ class _AddTxSheetState extends State<AddTxSheet> {
                           Text('Negative entry (refund / adjustment)', style: TextStyle(color: p.warning, fontSize: 11, fontWeight: FontWeight.w700)),
                       ],
                     ),
+                  ),
+                ),
+                    ],
                   ),
                 ),
 
@@ -1710,6 +1776,7 @@ class _AddTxSheetState extends State<AddTxSheet> {
                 ),
               ],
             ],
+            ),
           ),
         );
       },

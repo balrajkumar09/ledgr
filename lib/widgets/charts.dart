@@ -78,6 +78,20 @@ class _AnimatedDonutChartState extends State<AnimatedDonutChart> {
   @override
   Widget build(BuildContext context) {
     final p = context.p;
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final styledSlices = p.isMono
+        ? List.generate(widget.slices.length, (i) {
+            final s = widget.slices[i];
+            final rampColor = p.chartRamp[i % p.chartRamp.length];
+            return DonutSlice(
+              id: s.id,
+              label: s.label,
+              value: s.value,
+              color: rampColor,
+            );
+          })
+        : widget.slices;
+
     return GestureDetector(
       onTapUp: _handleTap,
       child: SizedBox(
@@ -87,14 +101,14 @@ class _AnimatedDonutChartState extends State<AnimatedDonutChart> {
           alignment: Alignment.center,
           children: [
             TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0, end: 1),
-              duration: const Duration(milliseconds: 680),
+              tween: Tween(begin: reduce ? 1 : 0, end: 1),
+              duration: reduce ? Duration.zero : const Duration(milliseconds: 680),
               curve: Curves.easeOutCubic,
               builder: (context, progress, _) {
                 return CustomPaint(
                   size: Size(widget.size, widget.size),
                   painter: _DonutPainter(
-                    slices: widget.slices,
+                    slices: styledSlices,
                     selectedId: widget.selectedId,
                     progress: progress,
                     strokeWidth: widget.strokeWidth,
@@ -110,7 +124,12 @@ class _AnimatedDonutChartState extends State<AnimatedDonutChart> {
                 children: [
                   Text(
                     widget.centerTitle.toUpperCase(),
-                    style: microLabel(p.textSecondary, size: 9.5, spacing: 1.2),
+                    style: microLabel(
+                      p.textSecondary,
+                      size: 9.5,
+                      spacing: 1.2,
+                      fontFamily: p.monoFont,
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
@@ -120,7 +139,11 @@ class _AnimatedDonutChartState extends State<AnimatedDonutChart> {
                     fit: BoxFit.scaleDown,
                     child: Text(
                       widget.centerValue,
-                      style: numericStyle(color: p.textPrimary, size: 22),
+                      style: numericStyle(
+                        fontFamily: p.displayFont,
+                        color: p.heroAccent,
+                        size: 22,
+                      ),
                     ),
                   ),
                   if (widget.centerSubtitle != null) ...[
@@ -128,8 +151,9 @@ class _AnimatedDonutChartState extends State<AnimatedDonutChart> {
                     Text(
                       widget.centerSubtitle!,
                       style: TextStyle(
+                        fontFamily: p.monoFont,
                         color: p.textTertiary,
-                        fontSize: 11,
+                        fontSize: 10.5,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -694,6 +718,8 @@ class MonthlyPairedBarChart extends StatelessWidget {
                 final active = i == selectedMonthIndex;
                 final incFrac = showIncome ? (item.income / maxVal).clamp(0.0, 1.0) : 0.0;
                 final expFrac = showExpense ? (item.expense / maxVal).clamp(0.0, 1.0) : 0.0;
+                final incBarColor = p.isMono ? p.chartRamp[p.chartRamp.length - 1] : p.income;
+                final expBarColor = p.isMono ? p.chartRamp[1] : p.expense;
 
                 return Expanded(
                   child: AnimatedContainer(
@@ -701,7 +727,7 @@ class MonthlyPairedBarChart extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 1.5, vertical: 4),
                     decoration: BoxDecoration(
                       color: active ? p.accent.withValues(alpha: 0.14) : Colors.transparent,
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(p.isSharpMono ? 3 : 8),
                       border: active ? Border.all(color: p.accent.withValues(alpha: 0.45)) : null,
                     ),
                     child: Column(
@@ -717,13 +743,13 @@ class MonthlyPairedBarChart extends StatelessWidget {
                                 if (showIncome)
                                   _AnimatedBar(
                                     fraction: incFrac,
-                                    color: active ? p.income : p.income.withValues(alpha: 0.4),
+                                    color: active ? incBarColor : incBarColor.withValues(alpha: 0.42),
                                   ),
                                 if (showIncome && showExpense) const SizedBox(width: 1.5),
                                 if (showExpense)
                                   _AnimatedBar(
                                     fraction: expFrac,
-                                    color: active ? p.expense : p.expense.withValues(alpha: 0.4),
+                                    color: active ? expBarColor : expBarColor.withValues(alpha: 0.42),
                                   ),
                                 if (!showIncome && !showExpense)
                                   _AnimatedBar(
@@ -738,6 +764,7 @@ class MonthlyPairedBarChart extends StatelessWidget {
                         Text(
                           item.label.substring(0, 1),
                           style: TextStyle(
+                            fontFamily: p.monoFont,
                             fontSize: 10.5,
                             fontWeight: active ? FontWeight.w800 : FontWeight.w500,
                             color: active ? p.accent : p.textTertiary,
@@ -963,6 +990,11 @@ class _Last30DaysBarChartState extends State<Last30DaysBarChart> {
   @override
   Widget build(BuildContext context) {
     final p = context.p;
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final incColor = p.isMono ? p.chartRamp[p.chartRamp.length - 1] : p.income;
+    final expColor = p.isMono ? p.chartRamp[1] : p.expense;
+    final barRadius = p.isSharpMono ? 0.5 : 2.0;
+
     // Scale strictly to the currently checked series so unchecked tall income bars
     // don't flatten smaller daily expense bars!
     final maxVal = widget.series.fold<double>(
@@ -984,13 +1016,16 @@ class _Last30DaysBarChartState extends State<Last30DaysBarChart> {
       children: [
         Row(
           children: [
-            Text(widget.title, style: microLabel(p.textTertiary, size: 9, spacing: 1.0)),
+            Text(
+              widget.title,
+              style: microLabel(p.textTertiary, size: 9, spacing: 1.0, fontFamily: p.monoFont),
+            ),
             if (widget.onEnlarge != null) ...[
               const SizedBox(width: 6),
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () {
-                  HapticFeedback.selectionClick();
+                  HapticFeedback.lightImpact();
                   widget.onEnlarge!();
                 },
                 child: Padding(
@@ -1005,19 +1040,24 @@ class _Last30DaysBarChartState extends State<Last30DaysBarChart> {
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
                   color: p.surfaceElevated,
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(p.isSharpMono ? 3 : 6),
                   border: Border.all(color: p.border),
                 ),
                 child: Text.rich(
                   TextSpan(
-                    style: numericStyle(color: p.textSecondary, size: 9.8, weight: FontWeight.w700),
+                    style: numericStyle(
+                      fontFamily: p.monoFont,
+                      color: p.textSecondary,
+                      size: 9.8,
+                      weight: FontWeight.w700,
+                    ),
                     children: [
                       TextSpan(text: '${active.label}  ', style: TextStyle(color: p.textPrimary)),
                       if (widget.showIncome)
-                        TextSpan(text: '+${widget.formatter(active.income)}', style: TextStyle(color: p.income)),
+                        TextSpan(text: '+${widget.formatter(active.income)}', style: TextStyle(color: incColor)),
                       if (widget.showIncome && widget.showExpense) const TextSpan(text: '  '),
                       if (widget.showExpense)
-                        TextSpan(text: '-${widget.formatter(active.expense)}', style: TextStyle(color: p.expense)),
+                        TextSpan(text: '-${widget.formatter(active.expense)}', style: TextStyle(color: expColor)),
                     ],
                   ),
                 ),
@@ -1026,7 +1066,7 @@ class _Last30DaysBarChartState extends State<Last30DaysBarChart> {
               _seriesCheck(
                 p: p,
                 label: 'In',
-                color: p.income,
+                color: incColor,
                 checked: widget.showIncome,
                 onTap: widget.onToggleIncome == null
                     ? null
@@ -1040,7 +1080,7 @@ class _Last30DaysBarChartState extends State<Last30DaysBarChart> {
               _seriesCheck(
                 p: p,
                 label: 'Out',
-                color: p.expense,
+                color: expColor,
                 checked: widget.showExpense,
                 onTap: widget.onToggleExpense == null
                     ? null
@@ -1087,7 +1127,7 @@ class _Last30DaysBarChartState extends State<Last30DaysBarChart> {
                         padding: const EdgeInsets.symmetric(horizontal: 0.5),
                         decoration: BoxDecoration(
                           color: isSel ? p.accent.withValues(alpha: 0.22) : Colors.transparent,
-                          borderRadius: BorderRadius.circular(3),
+                          borderRadius: BorderRadius.circular(p.isSharpMono ? 1 : 3),
                         ),
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.end,
@@ -1096,13 +1136,13 @@ class _Last30DaysBarChartState extends State<Last30DaysBarChart> {
                             if (hasInc)
                               Flexible(
                                 child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 220),
+                                  duration: reduce ? Duration.zero : const Duration(milliseconds: 220),
                                   curve: Curves.easeOutCubic,
                                   width: barW,
                                   height: incH,
                                   decoration: BoxDecoration(
-                                    color: isSel ? p.income : p.income.withValues(alpha: _selIdx == null ? 0.85 : 0.45),
-                                    borderRadius: BorderRadius.circular(2),
+                                    color: isSel ? incColor : incColor.withValues(alpha: _selIdx == null ? 0.88 : 0.45),
+                                    borderRadius: BorderRadius.circular(barRadius),
                                   ),
                                 ),
                               ),
@@ -1110,13 +1150,13 @@ class _Last30DaysBarChartState extends State<Last30DaysBarChart> {
                             if (hasExp)
                               Flexible(
                                 child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 220),
+                                  duration: reduce ? Duration.zero : const Duration(milliseconds: 220),
                                   curve: Curves.easeOutCubic,
                                   width: barW,
                                   height: expH,
                                   decoration: BoxDecoration(
-                                    color: isSel ? p.expense : p.expense.withValues(alpha: _selIdx == null ? 0.85 : 0.45),
-                                    borderRadius: BorderRadius.circular(2),
+                                    color: isSel ? expColor : expColor.withValues(alpha: _selIdx == null ? 0.88 : 0.45),
+                                    borderRadius: BorderRadius.circular(barRadius),
                                   ),
                                 ),
                               ),
@@ -1126,7 +1166,7 @@ class _Last30DaysBarChartState extends State<Last30DaysBarChart> {
                                 height: 2.0,
                                 decoration: BoxDecoration(
                                   color: isSel ? p.accent : p.borderStrong,
-                                  borderRadius: BorderRadius.circular(2),
+                                  borderRadius: BorderRadius.circular(barRadius),
                                 ),
                               ),
                           ],

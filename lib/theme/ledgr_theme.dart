@@ -119,6 +119,15 @@ class LedgrPalette extends ThemeExtension<LedgrPalette> {
     this.monoFont,
     this.useHairlineRows = false,
     this.monoToneHex = '#4B679A',
+    this.incCardStart,
+    this.incCardEnd,
+    this.expCardStart,
+    this.expCardEnd,
+    this.fabBg,
+    this.fabInk,
+    this.entryHeaderStart,
+    this.entryHeaderEnd,
+    this.entryHeaderGlow,
   });
 
   final bool isDark;
@@ -160,6 +169,15 @@ class LedgrPalette extends ThemeExtension<LedgrPalette> {
   final String? monoFont;
   final bool useHairlineRows;
   final String monoToneHex;
+  final Color? incCardStart;
+  final Color? incCardEnd;
+  final Color? expCardStart;
+  final Color? expCardEnd;
+  final Color? fabBg;
+  final Color? fabInk;
+  final Color? entryHeaderStart;
+  final Color? entryHeaderEnd;
+  final Color? entryHeaderGlow;
 
   bool get isClassic => style == DesignSystemStyle.classic;
   bool get isAtelier => style == DesignSystemStyle.atelier;
@@ -348,6 +366,15 @@ class LedgrPalette extends ThemeExtension<LedgrPalette> {
         buttonRadius: 12,
         minContrastRatio: ratio,
         displayFont: 'Inter',
+        incCardStart: isOled ? const Color(0xFF0C2E26) : const Color(0xFF0F3D31),
+        incCardEnd: isOled ? const Color(0xFF071A16) : const Color(0xFF09251E),
+        expCardStart: isOled ? const Color(0xFF2E141E) : const Color(0xFF421C2B),
+        expCardEnd: isOled ? const Color(0xFF1A0B11) : const Color(0xFF261019),
+        fabBg: const Color(0xFF6EE7B7),
+        fabInk: const Color(0xFF05241A),
+        entryHeaderStart: isOled ? const Color(0xFF0E1019) : const Color(0xFF15192B),
+        entryHeaderEnd: isOled ? const Color(0xFF050609) : const Color(0xFF0B0D17),
+        entryHeaderGlow: const Color(0x38FF6B81),
       );
     }
 
@@ -358,11 +385,11 @@ class LedgrPalette extends ThemeExtension<LedgrPalette> {
       isDark: false,
       isOled: false,
       bg: bg,
-      surface: const Color(0xCCFFFFFF),
-      surfaceElevated: const Color(0xE0F0ECE2),
+      surface: const Color(0xE0FFFFFF),
+      surfaceElevated: const Color(0xECF1ECE2),
       surfaceGlass: const Color(0x1414151A),
       border: const Color(0x1E14151A),
-      borderStrong: const Color(0x3014151A),
+      borderStrong: const Color(0x3214151A),
       textPrimary: const Color(0xFF111318),
       textSecondary: const Color(0xFF434752),
       textTertiary: text3,
@@ -372,7 +399,7 @@ class LedgrPalette extends ThemeExtension<LedgrPalette> {
       accent: const Color(0xFF047857),
       accentInk: Colors.white,
       warning: const Color(0xFFB45309),
-      dockBg: const Color(0xD4FFFFFF),
+      dockBg: const Color(0xDCFFFFFF),
       heroStart: const Color(0xFF103329),
       heroEnd: const Color(0xFF2B2250),
       style: DesignSystemStyle.atelier,
@@ -395,6 +422,15 @@ class LedgrPalette extends ThemeExtension<LedgrPalette> {
       buttonRadius: 12,
       minContrastRatio: ratio,
       displayFont: 'Inter',
+      incCardStart: const Color(0xFFD9F3E6),
+      incCardEnd: const Color(0xFFC1EAD4),
+      expCardStart: const Color(0xFFFCE6DC),
+      expCardEnd: const Color(0xFFF8D2C2),
+      fabBg: const Color(0xFF14151A),
+      fabInk: Colors.white,
+      entryHeaderStart: const Color(0xFFFFFDF9),
+      entryHeaderEnd: const Color(0xFFF3EEE3),
+      entryHeaderGlow: const Color(0x3BFB7185),
     );
   }
 
@@ -418,16 +454,16 @@ class LedgrPalette extends ThemeExtension<LedgrPalette> {
 
     if (!isDark) {
       final bg = HSLColor.fromAHSL(1, h, math.min(softS, 0.16), 0.97).toColor();
-      final surface = HSLColor.fromAHSL(0.92, h, math.min(softS, 0.18), 0.93).toColor();
+      final surface = HSLColor.fromAHSL(0.95, h, math.min(softS, 0.18), 0.93).toColor();
       final surface2 = HSLColor.fromAHSL(1, h, math.min(softS, 0.22), 0.87).toColor();
       final accent = ensureContrastColor(
-        HSLColor.fromAHSL(1, h, toneS, 0.38),
+        HSLColor.fromAHSL(1, h, toneS, 0.36),
         bg,
         isLightBg: true,
         minRatio: 4.8,
       );
       final heroAccent = ensureContrastColor(
-        HSLColor.fromAHSL(1, h, math.min(toneS, 0.62), 0.40),
+        HSLColor.fromAHSL(1, h, math.min(toneS, 0.62), 0.38),
         bg,
         isLightBg: true,
         minRatio: 4.6,
@@ -454,8 +490,8 @@ class LedgrPalette extends ThemeExtension<LedgrPalette> {
         surface: surface,
         surfaceElevated: surface2,
         surfaceGlass: const Color(0x0D0E1117),
-        border: sharp ? const Color(0x300E1117) : const Color(0x1D0E1117),
-        borderStrong: sharp ? const Color(0x520E1117) : const Color(0x300E1117),
+        border: sharp ? const Color(0x360E1117) : const Color(0x200E1117),
+        borderStrong: sharp ? const Color(0x5C0E1117) : const Color(0x360E1117),
         textPrimary: text1,
         textSecondary: text2,
         textTertiary: text3,
@@ -465,7 +501,7 @@ class LedgrPalette extends ThemeExtension<LedgrPalette> {
         accent: accent,
         accentInk: Colors.white,
         warning: const Color(0xFF925E12),
-        dockBg: HSLColor.fromAHSL(0.92, h, 0.14, 0.98).toColor(),
+        dockBg: HSLColor.fromAHSL(0.94, h, 0.14, 0.98).toColor(),
         heroStart: HSLColor.fromAHSL(1, h, math.min(toneS, 0.58), 0.24).toColor(),
         heroEnd: HSLColor.fromAHSL(1, h, math.min(toneS, 0.42), 0.13).toColor(),
         style: DesignSystemStyle.mono,
@@ -492,6 +528,11 @@ class LedgrPalette extends ThemeExtension<LedgrPalette> {
         monoFont: 'JetBrainsMono',
         useHairlineRows: true,
         monoToneHex: normalizedHex,
+        fabBg: const Color(0xFF0E1117),
+        fabInk: Colors.white,
+        entryHeaderStart: HSLColor.fromAHSL(1, h, math.min(toneS, 0.54), 0.24).toColor(),
+        entryHeaderEnd: HSLColor.fromAHSL(1, h, math.min(toneS, 0.38), 0.44).toColor(),
+        entryHeaderGlow: HSLColor.fromAHSL(0.25, h, math.min(toneS, 0.58), 0.60).toColor(),
       );
     }
 
@@ -499,11 +540,11 @@ class LedgrPalette extends ThemeExtension<LedgrPalette> {
         ? const Color(0xFF000000)
         : HSLColor.fromAHSL(1, h, math.min(softS, 0.20), 0.06).toColor();
     final surface = isOled
-        ? const Color(0xD80A0C12)
-        : HSLColor.fromAHSL(0.88, h, math.min(softS, 0.24), 0.12).toColor();
+        ? const Color(0xE00A0C12)
+        : HSLColor.fromAHSL(0.92, h, math.min(softS, 0.24), 0.11).toColor();
     final surface2 = isOled
-        ? const Color(0xE6141722)
-        : HSLColor.fromAHSL(0.95, h, math.min(softS, 0.26), 0.17).toColor();
+        ? const Color(0xEC141722)
+        : HSLColor.fromAHSL(0.96, h, math.min(softS, 0.26), 0.16).toColor();
     final accent = ensureContrastColor(
       HSLColor.fromAHSL(1, h, math.min(toneS, 0.68), 0.66),
       bg,
@@ -532,8 +573,8 @@ class LedgrPalette extends ThemeExtension<LedgrPalette> {
       surface: surface,
       surfaceElevated: surface2,
       surfaceGlass: const Color(0x18FFFFFF),
-      border: sharp ? const Color(0x30FFFFFF) : const Color(0x1EFFFFFF),
-      borderStrong: sharp ? const Color(0x52FFFFFF) : const Color(0x33FFFFFF),
+      border: sharp ? const Color(0x36FFFFFF) : const Color(0x22FFFFFF),
+      borderStrong: sharp ? const Color(0x5CFFFFFF) : const Color(0x38FFFFFF),
       textPrimary: text1,
       textSecondary: text2,
       textTertiary: text3,
@@ -574,6 +615,11 @@ class LedgrPalette extends ThemeExtension<LedgrPalette> {
       monoFont: 'JetBrainsMono',
       useHairlineRows: true,
       monoToneHex: normalizedHex,
+      fabBg: const Color(0xFFF5F6F9),
+      fabInk: const Color(0xFF0E1117),
+      entryHeaderStart: HSLColor.fromAHSL(1, h, math.min(toneS, 0.56), isOled ? 0.16 : 0.24).toColor(),
+      entryHeaderEnd: bg,
+      entryHeaderGlow: HSLColor.fromAHSL(0.28, h, math.min(toneS, 0.64), 0.54).toColor(),
     );
   }
 
@@ -615,6 +661,15 @@ class LedgrPalette extends ThemeExtension<LedgrPalette> {
     String? monoFont,
     bool? useHairlineRows,
     String? monoToneHex,
+    Color? incCardStart,
+    Color? incCardEnd,
+    Color? expCardStart,
+    Color? expCardEnd,
+    Color? fabBg,
+    Color? fabInk,
+    Color? entryHeaderStart,
+    Color? entryHeaderEnd,
+    Color? entryHeaderGlow,
   }) {
     return LedgrPalette(
       isDark: isDark ?? this.isDark,
@@ -653,6 +708,15 @@ class LedgrPalette extends ThemeExtension<LedgrPalette> {
       monoFont: monoFont ?? this.monoFont,
       useHairlineRows: useHairlineRows ?? this.useHairlineRows,
       monoToneHex: monoToneHex ?? this.monoToneHex,
+      incCardStart: incCardStart ?? this.incCardStart,
+      incCardEnd: incCardEnd ?? this.incCardEnd,
+      expCardStart: expCardStart ?? this.expCardStart,
+      expCardEnd: expCardEnd ?? this.expCardEnd,
+      fabBg: fabBg ?? this.fabBg,
+      fabInk: fabInk ?? this.fabInk,
+      entryHeaderStart: entryHeaderStart ?? this.entryHeaderStart,
+      entryHeaderEnd: entryHeaderEnd ?? this.entryHeaderEnd,
+      entryHeaderGlow: entryHeaderGlow ?? this.entryHeaderGlow,
     );
   }
 
@@ -696,6 +760,15 @@ class LedgrPalette extends ThemeExtension<LedgrPalette> {
       monoFont: t < 0.5 ? monoFont : other.monoFont,
       useHairlineRows: t < 0.5 ? useHairlineRows : other.useHairlineRows,
       monoToneHex: t < 0.5 ? monoToneHex : other.monoToneHex,
+      incCardStart: Color.lerp(incCardStart, other.incCardStart, t),
+      incCardEnd: Color.lerp(incCardEnd, other.incCardEnd, t),
+      expCardStart: Color.lerp(expCardStart, other.expCardStart, t),
+      expCardEnd: Color.lerp(expCardEnd, other.expCardEnd, t),
+      fabBg: Color.lerp(fabBg, other.fabBg, t),
+      fabInk: Color.lerp(fabInk, other.fabInk, t),
+      entryHeaderStart: Color.lerp(entryHeaderStart, other.entryHeaderStart, t),
+      entryHeaderEnd: Color.lerp(entryHeaderEnd, other.entryHeaderEnd, t),
+      entryHeaderGlow: Color.lerp(entryHeaderGlow, other.entryHeaderGlow, t),
     );
   }
 }

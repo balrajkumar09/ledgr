@@ -139,9 +139,9 @@ class _DraftsScreenState extends State<DraftsScreen> {
         final readyCount = drafts.where((d) => d.hasRequiredFields).length;
 
         return Scaffold(
-          backgroundColor: p.bg,
+          backgroundColor: p.scaffoldBg,
           appBar: AppBar(
-            backgroundColor: p.bg,
+            backgroundColor: p.scaffoldBg,
             surfaceTintColor: Colors.transparent,
             elevation: 0,
             title: Text(

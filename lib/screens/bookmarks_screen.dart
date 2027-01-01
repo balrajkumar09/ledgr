@@ -31,7 +31,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       builder: (context, _) {
         final list = ctrl.bookmarks;
         return Scaffold(
-          backgroundColor: p.bg,
+          backgroundColor: p.scaffoldBg,
           appBar: AppBar(
             title: const Text('Quick Templates'),
             actions: [

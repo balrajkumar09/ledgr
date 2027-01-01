@@ -405,67 +405,332 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
               ),
             ),
 
-            // Collapsible Summary Card + Last 30 Days Thin Green/Red Bar Graph (Expanded by Default!)
+            // Collapsible Summary Card + Last 30 Days Bar Graph (Expanded by Default!)
+            // Bespoke visual language per Design System: Classic 3-col, Atelier 3D Bento, Mono Rule Matrix.
             AnimatedSize(
-              duration: const Duration(milliseconds: 260),
+              duration: ledgrReducedMotion(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 260),
               curve: Curves.easeOutCubic,
               child: expanded
                   ? Padding(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                      child: LedgrCard(
-                        radius: 20,
-                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: p.isOled
-                              ? const [Color(0xFF0E0E14), Color(0xFF060609)]
-                              : (p.isDark
-                                  ? const [Color(0xFF171722), Color(0xFF101017)]
-                                  : const [Color(0xFFFFFFFF), Color(0xFFF3F4FA)]),
-                        ),
-                        child: Column(
-                          children: [
-                            Row(
+                      child: p.isAtelier
+                          ? Column(
                               children: [
-                                _SummaryMetric(
-                                  label: 'INCOME',
-                                  value: totals.income,
-                                  color: p.income,
-                                  formatter: (v) => ctrl.fmt(v),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Container(
+                                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(p.cardRadius - 2),
+                                          gradient: LinearGradient(
+                                            begin: Alignment.topLeft,
+                                            end: Alignment.bottomRight,
+                                            colors: [
+                                              p.incCardStart ?? p.surface,
+                                              p.incCardEnd ?? p.surfaceElevated,
+                                            ],
+                                          ),
+                                          border: Border.all(
+                                            color: p.income.withValues(alpha: p.isDark ? 0.34 : 0.28),
+                                          ),
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: p.income.withValues(alpha: p.isDark ? 0.18 : 0.14),
+                                              blurRadius: 16,
+                                              offset: const Offset(0, 6),
+                                            ),
+                                          ],
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                Icon(Icons.south_west_rounded, size: 13, color: p.income),
+                                                const SizedBox(width: 4),
+                                                Text(
+                                                  'INCOME',
+                                                  style: microLabel(p.income, size: 9.2, spacing: 1.1),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 6),
+                                            FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              alignment: Alignment.centerLeft,
+                                              child: AnimatedMoneyText(
+                                                value: totals.income,
+                                                formatter: (v) => ctrl.fmt(v),
+                                                style: numericStyle(
+                                                  fontFamily: p.displayFont,
+                                                  color: p.textPrimary,
+                                                  size: 18,
+                                                  weight: FontWeight.w800,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Container(
+                                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(p.cardRadius - 2),
+                                          gradient: LinearGradient(
+                                            begin: Alignment.topLeft,
+                                            end: Alignment.bottomRight,
+                                            colors: [
+                                              p.expCardStart ?? p.surface,
+                                              p.expCardEnd ?? p.surfaceElevated,
+                                            ],
+                                          ),
+                                          border: Border.all(
+                                            color: p.expense.withValues(alpha: p.isDark ? 0.34 : 0.28),
+                                          ),
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: p.expense.withValues(alpha: p.isDark ? 0.18 : 0.14),
+                                              blurRadius: 16,
+                                              offset: const Offset(0, 6),
+                                            ),
+                                          ],
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                Icon(Icons.north_east_rounded, size: 13, color: p.expense),
+                                                const SizedBox(width: 4),
+                                                Text(
+                                                  'EXPENSE',
+                                                  style: microLabel(p.expense, size: 9.2, spacing: 1.1),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 6),
+                                            FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              alignment: Alignment.centerLeft,
+                                              child: AnimatedMoneyText(
+                                                value: totals.expense,
+                                                formatter: (v) => ctrl.fmt(v),
+                                                style: numericStyle(
+                                                  fontFamily: p.displayFont,
+                                                  color: p.textPrimary,
+                                                  size: 18,
+                                                  weight: FontWeight.w800,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                Container(width: 1, height: 32, color: p.border),
-                                _SummaryMetric(
-                                  label: 'EXPENSE',
-                                  value: totals.expense,
-                                  color: p.expense,
-                                  formatter: (v) => ctrl.fmt(v),
-                                ),
-                                Container(width: 1, height: 32, color: p.border),
-                                _SummaryMetric(
-                                  label: 'BALANCE',
-                                  value: totals.total,
-                                  color: totals.total >= 0 ? p.textPrimary : p.expense,
-                                  formatter: (v) => ctrl.fmt(v, showSign: true),
+                                const SizedBox(height: 9),
+                                LedgrCard(
+                                  radius: p.cardRadius - 2,
+                                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                                  child: Column(
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Text(
+                                            'NET BALANCE',
+                                            style: microLabel(p.textTertiary, size: 9.2, spacing: 1.2),
+                                          ),
+                                          const Spacer(),
+                                          AnimatedMoneyText(
+                                            value: totals.total,
+                                            formatter: (v) => ctrl.fmt(v, showSign: true),
+                                            style: numericStyle(
+                                              fontFamily: p.displayFont,
+                                              color: totals.total >= 0 ? p.income : p.expense,
+                                              size: 14.5,
+                                              weight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Last30DaysBarChart(
+                                        series: ctrl.last30DaysSeries(),
+                                        formatter: (v) => ctrl.fmtCompact(v),
+                                        height: 54,
+                                        showIncome: ctrl.txBarShowIncome,
+                                        showExpense: ctrl.txBarShowExpense,
+                                        onToggleIncome: ctrl.setTxBarShowIncome,
+                                        onToggleExpense: ctrl.setTxBarShowExpense,
+                                        onEnlarge: () => showExpandedDailyBarsModal(context, ctrl: ctrl),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ],
-                            ),
-                            const SizedBox(height: 10),
-                            Divider(height: 1, color: p.border),
-                            const SizedBox(height: 8),
-                            Last30DaysBarChart(
-                              series: ctrl.last30DaysSeries(),
-                              formatter: (v) => ctrl.fmtCompact(v),
-                              height: 54,
-                              showIncome: ctrl.txBarShowIncome,
-                              showExpense: ctrl.txBarShowExpense,
-                              onToggleIncome: ctrl.setTxBarShowIncome,
-                              onToggleExpense: ctrl.setTxBarShowExpense,
-                              onEnlarge: () => showExpandedDailyBarsModal(context, ctrl: ctrl),
-                            ),
-                          ],
-                        ),
-                      ),
+                            )
+                          : p.isMono
+                              ? LedgrCard(
+                                  radius: p.cardRadius,
+                                  color: p.surface,
+                                  borderColor: p.borderStrong,
+                                  padding: EdgeInsets.zero,
+                                  child: Column(
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Padding(
+                                              padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    'SPENT',
+                                                    style: monoLabelStyle(p, size: 9.0, spacing: 1.4),
+                                                  ),
+                                                  const SizedBox(height: 3),
+                                                  FittedBox(
+                                                    fit: BoxFit.scaleDown,
+                                                    alignment: Alignment.centerLeft,
+                                                    child: AnimatedMoneyText(
+                                                      value: totals.expense,
+                                                      formatter: (v) => ctrl.fmt(v),
+                                                      style: numericStyle(
+                                                        fontFamily: p.displayFont,
+                                                        color: p.heroAccent,
+                                                        size: 20,
+                                                        weight: FontWeight.w800,
+                                                        letterSpacing: -0.6,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                          Container(width: 1, height: 52, color: p.borderStrong),
+                                          Expanded(
+                                            child: Padding(
+                                              padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    'IN / NET',
+                                                    style: monoLabelStyle(p, size: 9.0, spacing: 1.4),
+                                                  ),
+                                                  const SizedBox(height: 4),
+                                                  FittedBox(
+                                                    fit: BoxFit.scaleDown,
+                                                    alignment: Alignment.centerLeft,
+                                                    child: Text(
+                                                      ctrl.fmt(totals.income),
+                                                      style: numericStyle(
+                                                        fontFamily: p.monoFont,
+                                                        color: p.textPrimary,
+                                                        size: 12.2,
+                                                        weight: FontWeight.w700,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  FittedBox(
+                                                    fit: BoxFit.scaleDown,
+                                                    alignment: Alignment.centerLeft,
+                                                    child: Text(
+                                                      'NET ${ctrl.fmt(totals.total, showSign: true)}',
+                                                      style: numericStyle(
+                                                        fontFamily: p.monoFont,
+                                                        color: p.textSecondary,
+                                                        size: 10.6,
+                                                        weight: FontWeight.w600,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      Divider(height: 1, color: p.borderStrong),
+                                      Padding(
+                                        padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
+                                        child: Last30DaysBarChart(
+                                          series: ctrl.last30DaysSeries(),
+                                          formatter: (v) => ctrl.fmtCompact(v),
+                                          height: 50,
+                                          showIncome: ctrl.txBarShowIncome,
+                                          showExpense: ctrl.txBarShowExpense,
+                                          onToggleIncome: ctrl.setTxBarShowIncome,
+                                          onToggleExpense: ctrl.setTxBarShowExpense,
+                                          onEnlarge: () => showExpandedDailyBarsModal(context, ctrl: ctrl),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              : LedgrCard(
+                                  radius: 20,
+                                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: p.isOled
+                                        ? const [Color(0xFF0E0E14), Color(0xFF060609)]
+                                        : (p.isDark
+                                            ? const [Color(0xFF171722), Color(0xFF101017)]
+                                            : const [Color(0xFFFFFFFF), Color(0xFFF3F4FA)]),
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      Row(
+                                        children: [
+                                          _SummaryMetric(
+                                            label: 'INCOME',
+                                            value: totals.income,
+                                            color: p.income,
+                                            formatter: (v) => ctrl.fmt(v),
+                                          ),
+                                          Container(width: 1, height: 32, color: p.border),
+                                          _SummaryMetric(
+                                            label: 'EXPENSE',
+                                            value: totals.expense,
+                                            color: p.expense,
+                                            formatter: (v) => ctrl.fmt(v),
+                                          ),
+                                          Container(width: 1, height: 32, color: p.border),
+                                          _SummaryMetric(
+                                            label: 'BALANCE',
+                                            value: totals.total,
+                                            color: totals.total >= 0 ? p.textPrimary : p.expense,
+                                            formatter: (v) => ctrl.fmt(v, showSign: true),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 10),
+                                      Divider(height: 1, color: p.border),
+                                      const SizedBox(height: 8),
+                                      Last30DaysBarChart(
+                                        series: ctrl.last30DaysSeries(),
+                                        formatter: (v) => ctrl.fmtCompact(v),
+                                        height: 54,
+                                        showIncome: ctrl.txBarShowIncome,
+                                        showExpense: ctrl.txBarShowExpense,
+                                        onToggleIncome: ctrl.setTxBarShowIncome,
+                                        onToggleExpense: ctrl.setTxBarShowExpense,
+                                        onEnlarge: () => showExpandedDailyBarsModal(context, ctrl: ctrl),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                     )
                   : const SizedBox.shrink(),
             ),
@@ -544,17 +809,26 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                             decoration: BoxDecoration(
                               color: p.surface,
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(color: p.border),
+                              borderRadius: BorderRadius.circular(p.isSharpMono ? 4 : 18),
+                              border: Border.all(color: p.isMono ? p.borderStrong : p.border),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(Icons.bookmark_rounded, size: 12.5, color: cat?.color ?? p.accent),
+                                Icon(
+                                  Icons.bookmark_rounded,
+                                  size: 12.5,
+                                  color: p.isMono ? p.accent : (cat?.color ?? p.accent),
+                                ),
                                 const SizedBox(width: 4),
                                 Text(
                                   '${bm.label} · ${ctrl.fmtCompact(bm.amount)}',
-                                  style: TextStyle(color: p.textPrimary, fontSize: 11.2, fontWeight: FontWeight.w600),
+                                  style: TextStyle(
+                                    fontFamily: p.monoFont,
+                                    color: p.textPrimary,
+                                    fontSize: p.monoFont != null ? 10.2 : 11.2,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ],
                             ),
@@ -2365,16 +2639,24 @@ class _DailyListView extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: 12),
           child: LedgrCard(
             padding: EdgeInsets.zero,
-            radius: 20,
+            radius: p.isClassic ? 20 : p.cardRadius,
+            borderColor: p.isMono ? p.borderStrong : null,
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(19),
+              borderRadius: BorderRadius.circular(p.isClassic ? 19 : (p.cardRadius - 1).clamp(2.0, 28.0)),
               child: Column(
                 children: [
                   // Distinctly tinted Day Header (always shows BOTH Income & Expense)
                   Container(
-                    color: p.isOled
-                        ? const Color(0xFF14141C)
-                        : (p.isDark ? p.surfaceElevated : const Color(0xFFF0F2FA)),
+                    decoration: BoxDecoration(
+                      color: p.isClassic
+                          ? (p.isOled
+                              ? const Color(0xFF14141C)
+                              : (p.isDark ? p.surfaceElevated : const Color(0xFFF0F2FA)))
+                          : p.surfaceElevated,
+                      border: p.isMono
+                          ? Border(bottom: BorderSide(color: p.borderStrong, width: 0.7))
+                          : null,
+                    ),
                     padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
                     child: Row(
                       children: [
@@ -2385,7 +2667,7 @@ class _DailyListView extends StatelessWidget {
                             color: isSameDay(date, DateTime.now())
                                 ? p.accent.withValues(alpha: 0.22)
                                 : p.bg.withValues(alpha: 0.55),
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(p.isSharpMono ? 4 : 10),
                             border: Border.all(
                               color: isSameDay(date, DateTime.now()) ? p.accent.withValues(alpha: 0.45) : p.border,
                             ),
@@ -2394,6 +2676,7 @@ class _DailyListView extends StatelessWidget {
                           child: Text(
                             _kTxDdFmt.format(date),
                             style: numericStyle(
+                              fontFamily: p.displayFont,
                               color: isSameDay(date, DateTime.now()) ? p.accent : p.textPrimary,
                               size: 14.5,
                               weight: FontWeight.w800,
@@ -2407,11 +2690,20 @@ class _DailyListView extends StatelessWidget {
                             children: [
                               Text(
                                 friendlyDayLabel(date),
-                                style: TextStyle(color: p.textPrimary, fontSize: 13, fontWeight: FontWeight.w700),
+                                style: TextStyle(
+                                  fontFamily: p.displayFont,
+                                  color: p.textPrimary,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                               Text(
                                 _kTxMmmYyyyFmt.format(date),
-                                style: TextStyle(color: p.textTertiary, fontSize: 10.5),
+                                style: TextStyle(
+                                  fontFamily: p.monoFont,
+                                  color: p.textTertiary,
+                                  fontSize: p.monoFont != null ? 9.8 : 10.5,
+                                ),
                               ),
                             ],
                           ),

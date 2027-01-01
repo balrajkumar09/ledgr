@@ -154,7 +154,7 @@ class _TagsScreenState extends State<TagsScreen> {
         final filtered = q.isEmpty ? all : all.where((t) => t.toLowerCase().contains(q)).toList();
 
         return Scaffold(
-          backgroundColor: p.bg,
+          backgroundColor: p.scaffoldBg,
           appBar: AppBar(
             title: const Text('Manage Tags'),
             actions: [
@@ -386,7 +386,7 @@ class TagTransactionsScreen extends StatelessWidget {
         final keys = grouped.keys.toList()..sort((a, b) => b.compareTo(a));
 
         return Scaffold(
-          backgroundColor: p.bg,
+          backgroundColor: p.scaffoldBg,
           appBar: AppBar(
             title: Text('#$tag'),
           ),

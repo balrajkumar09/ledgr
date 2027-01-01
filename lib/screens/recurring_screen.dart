@@ -23,7 +23,7 @@ class RecurringScreen extends StatelessWidget {
       builder: (context, _) {
         final rules = ctrl.recurringRules;
         return Scaffold(
-          backgroundColor: p.bg,
+          backgroundColor: p.scaffoldBg,
           appBar: AppBar(
             title: const Text('Repeat & Auto-Log'),
             actions: [

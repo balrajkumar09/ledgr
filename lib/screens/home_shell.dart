@@ -356,25 +356,27 @@ class _HomeShellState extends State<HomeShell> {
                       height: 48,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        gradient: p.isMono
-                            ? null
-                            : LinearGradient(
+                        gradient: p.isClassic
+                            ? LinearGradient(
                                 begin: Alignment.topLeft,
                                 end: Alignment.bottomRight,
                                 colors: [p.accent, Color.lerp(p.accent, p.income, 0.35)!],
-                              ),
-                        color: p.isMono ? p.accent : null,
-                        boxShadow: [
-                          BoxShadow(
-                            color: p.accent.withValues(alpha: 0.42),
-                            blurRadius: 12,
-                            offset: const Offset(0, 3),
-                          ),
-                        ],
+                              )
+                            : null,
+                        color: p.isClassic ? null : (p.fabBg ?? p.accent),
+                        boxShadow: p.isSharpMono
+                            ? null
+                            : [
+                                BoxShadow(
+                                  color: (p.fabBg ?? p.accent).withValues(alpha: p.isDark ? 0.36 : 0.24),
+                                  blurRadius: 12,
+                                  offset: const Offset(0, 3),
+                                ),
+                              ],
                       ),
                       child: Icon(
                         Icons.add_rounded,
-                        color: p.isMono ? p.accentInk : Colors.white,
+                        color: p.isClassic ? Colors.white : (p.fabInk ?? p.accentInk),
                         size: 28,
                       ),
                     ),
@@ -437,20 +439,20 @@ class _HomeShellState extends State<HomeShell> {
                           decoration: BoxDecoration(
                             shape: p.isSharpMono ? BoxShape.rectangle : BoxShape.circle,
                             borderRadius: p.isSharpMono ? BorderRadius.circular(14) : null,
-                            gradient: p.isMono
-                                ? null
-                                : LinearGradient(
+                            gradient: p.isClassic
+                                ? LinearGradient(
                                     begin: Alignment.topLeft,
                                     end: Alignment.bottomRight,
                                     colors: [p.accent, Color.lerp(p.accent, p.income, 0.35)!],
-                                  ),
-                            color: p.isMono ? p.accent : null,
+                                  )
+                                : null,
+                            color: p.isClassic ? null : (p.fabBg ?? p.accent),
                             border: Border.all(color: p.bg, width: 3),
                             boxShadow: p.isSharpMono
                                 ? null
                                 : [
                                     BoxShadow(
-                                      color: p.accent.withValues(alpha: 0.48),
+                                      color: (p.fabBg ?? p.accent).withValues(alpha: p.isDark ? 0.38 : 0.28),
                                       blurRadius: 18,
                                       offset: const Offset(0, 6),
                                     ),
@@ -458,7 +460,7 @@ class _HomeShellState extends State<HomeShell> {
                           ),
                           child: Icon(
                             Icons.add_rounded,
-                            color: p.isMono ? p.accentInk : Colors.white,
+                            color: p.isClassic ? Colors.white : (p.fabInk ?? p.accentInk),
                             size: 34,
                           ),
                         ),

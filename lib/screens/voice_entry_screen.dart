@@ -813,7 +813,7 @@ class _VoiceReviewScreenState extends State<VoiceReviewScreen> {
     final isAi = _activeSource == DraftSource.localAi;
 
     return Scaffold(
-      backgroundColor: p.bg,
+      backgroundColor: p.scaffoldBg,
       appBar: AppBar(
         title: Text(
           '${isAi ? 'Review AI Entries' : (isOcr ? 'Review Receipt' : 'Review Voice Entries')}${pendingCount > 0 ? ' ($pendingCount)' : ''}',

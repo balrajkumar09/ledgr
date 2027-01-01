@@ -531,7 +531,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
             if (!didPop && _selecting) _clearTxSelection();
           },
           child: Scaffold(
-            backgroundColor: p.bg,
+            backgroundColor: p.scaffoldBg,
             appBar: _selecting
                 ? AppBar(
                     backgroundColor: p.accent.withValues(alpha: 0.14),

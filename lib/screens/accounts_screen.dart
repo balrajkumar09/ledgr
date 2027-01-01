@@ -200,16 +200,25 @@ class _AccountsScreenState extends State<AccountsScreen> {
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
                           decoration: BoxDecoration(
-                            color: p.accent,
-                            borderRadius: BorderRadius.circular(12),
+                            color: p.isMono ? (p.fabBg ?? p.accent) : p.accent,
+                            borderRadius: BorderRadius.circular(p.isSharpMono ? 4 : 12),
                           ),
-                          child: const Row(
+                          child: Row(
                             children: [
-                              Icon(Icons.add_rounded, color: Colors.white, size: 17),
-                              SizedBox(width: 3),
+                              Icon(
+                                Icons.add_rounded,
+                                color: p.isMono ? (p.fabInk ?? p.accentInk) : Colors.white,
+                                size: 17,
+                              ),
+                              const SizedBox(width: 3),
                               Text(
                                 'Add',
-                                style: TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700),
+                                style: TextStyle(
+                                  fontFamily: p.displayFont,
+                                  color: p.isMono ? (p.fabInk ?? p.accentInk) : Colors.white,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ],
                           ),
@@ -233,7 +242,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                       decoration: BoxDecoration(
                         color: p.accent.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(p.isSharpMono ? 4 : 14),
                         border: Border.all(color: p.accent.withValues(alpha: 0.3)),
                       ),
                       child: Row(
@@ -259,7 +268,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
                     padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
                     child: GestureDetector(
                       onTap: () {
-                        HapticFeedback.selectionClick();
+                        HapticFeedback.lightImpact();
                         setState(() => _netWorthExpanded = !_netWorthExpanded);
                       },
                       child: Container(
@@ -268,23 +277,33 @@ class _AccountsScreenState extends State<AccountsScreen> {
                           vertical: _netWorthExpanded ? 18 : 13,
                         ),
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(_netWorthExpanded ? 24 : 18),
+                          borderRadius: BorderRadius.circular(
+                            p.isSharpMono ? 4 : (_netWorthExpanded ? p.heroRadius : 18),
+                          ),
                           gradient: LinearGradient(
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                             colors: [p.heroStart, p.heroEnd],
                           ),
-                          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-                          boxShadow: [
-                            BoxShadow(
-                              color: p.accent.withValues(alpha: p.isDark ? 0.12 : 0.18),
-                              blurRadius: 20,
-                              offset: const Offset(0, 8),
-                            ),
-                          ],
+                          border: Border.all(
+                            color: p.isSharpMono
+                                ? Colors.white.withValues(alpha: 0.24)
+                                : Colors.white.withValues(alpha: p.isAtelier ? 0.16 : 0.08),
+                          ),
+                          boxShadow: p.isSharpMono
+                              ? null
+                              : [
+                                  BoxShadow(
+                                    color: p.accent.withValues(alpha: p.isAtelier ? 0.22 : (p.isDark ? 0.12 : 0.18)),
+                                    blurRadius: p.isAtelier ? 26 : 20,
+                                    offset: const Offset(0, 8),
+                                  ),
+                                ],
                         ),
                         child: AnimatedSize(
-                          duration: const Duration(milliseconds: 220),
+                          duration: ledgrReducedMotion(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 220),
                           curve: Curves.easeOutCubic,
                           alignment: Alignment.topCenter,
                           child: Column(
@@ -299,13 +318,17 @@ class _AccountsScreenState extends State<AccountsScreen> {
                                             children: [
                                               Text(
                                                 'TOTAL NET WORTH',
-                                                style: microLabel(Colors.white.withValues(alpha: 0.58)),
+                                                style: microLabel(
+                                                  Colors.white.withValues(alpha: 0.62),
+                                                  fontFamily: p.monoFont,
+                                                ),
                                               ),
                                               const SizedBox(height: 6),
                                               AnimatedMoneyText(
                                                 value: ctrl.netWorth,
                                                 formatter: (v) => ctrl.fmt(v),
                                                 style: numericStyle(
+                                                  fontFamily: p.displayFont,
                                                   color: Colors.white,
                                                   size: 30,
                                                   weight: FontWeight.w800,
@@ -319,8 +342,9 @@ class _AccountsScreenState extends State<AccountsScreen> {
                                               Text(
                                                 'NET WORTH',
                                                 style: microLabel(
-                                                  Colors.white.withValues(alpha: 0.58),
+                                                  Colors.white.withValues(alpha: 0.62),
                                                   size: 9.2,
+                                                  fontFamily: p.monoFont,
                                                 ),
                                               ),
                                               const SizedBox(width: 10),
@@ -329,6 +353,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
                                                   value: ctrl.netWorth,
                                                   formatter: (v) => ctrl.fmt(v),
                                                   style: numericStyle(
+                                                    fontFamily: p.displayFont,
                                                     color: Colors.white,
                                                     size: 17.5,
                                                     weight: FontWeight.w800,
@@ -358,12 +383,23 @@ class _AccountsScreenState extends State<AccountsScreen> {
                                       child: Column(
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
-                                          Text('ASSETS', style: microLabel(Colors.white.withValues(alpha: 0.5), size: 9.5)),
+                                          Text(
+                                            'ASSETS',
+                                            style: microLabel(
+                                              Colors.white.withValues(alpha: 0.55),
+                                              size: 9.5,
+                                              fontFamily: p.monoFont,
+                                            ),
+                                          ),
                                           const SizedBox(height: 4),
                                           AnimatedMoneyText(
                                             value: ctrl.totalAssets,
                                             formatter: (v) => ctrl.fmt(v),
-                                            style: numericStyle(color: const Color(0xFF00E5A0), size: 16),
+                                            style: numericStyle(
+                                              fontFamily: p.displayFont,
+                                              color: p.isMono ? const Color(0xFF93C5FD) : const Color(0xFF00E5A0),
+                                              size: 16,
+                                            ),
                                           ),
                                         ],
                                       ),
@@ -374,12 +410,23 @@ class _AccountsScreenState extends State<AccountsScreen> {
                                       child: Column(
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
-                                          Text('LIABILITIES', style: microLabel(Colors.white.withValues(alpha: 0.5), size: 9.5)),
+                                          Text(
+                                            'LIABILITIES',
+                                            style: microLabel(
+                                              Colors.white.withValues(alpha: 0.55),
+                                              size: 9.5,
+                                              fontFamily: p.monoFont,
+                                            ),
+                                          ),
                                           const SizedBox(height: 4),
                                           AnimatedMoneyText(
                                             value: ctrl.totalLiabilities,
                                             formatter: (v) => ctrl.fmt(v),
-                                            style: numericStyle(color: const Color(0xFFFF5E73), size: 16),
+                                            style: numericStyle(
+                                              fontFamily: p.displayFont,
+                                              color: p.isMono ? const Color(0xFFFCA5A5) : const Color(0xFFFF5E73),
+                                              size: 16,
+                                            ),
                                           ),
                                         ],
                                       ),
