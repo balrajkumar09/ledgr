@@ -19,7 +19,7 @@ class DatabaseService {
     final path = p.join(dbPath, 'ledgr_v1.db');
     _db = await openDatabase(
       path,
-      version: 10,
+      version: 11,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
@@ -98,6 +98,11 @@ class DatabaseService {
     if (oldVersion < 10) {
       try {
         await db.execute('ALTER TABLE accounts ADD COLUMN min_balance REAL');
+      } catch (_) {}
+    }
+    if (oldVersion < 11) {
+      try {
+        await db.execute('ALTER TABLE bookmarks ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0');
       } catch (_) {}
     }
   }
@@ -211,7 +216,8 @@ class DatabaseService {
         to_account_id TEXT,
         category_id TEXT,
         subcategory TEXT,
-        note TEXT NOT NULL DEFAULT ''
+        note TEXT NOT NULL DEFAULT '',
+        sort_order INTEGER NOT NULL DEFAULT 0
       )
     ''');
 
@@ -342,7 +348,7 @@ class DatabaseService {
 
   Future<List<Bookmark>> loadBookmarks() async {
     final db = await database;
-    final rows = await db.query('bookmarks');
+    final rows = await db.query('bookmarks', orderBy: 'sort_order ASC, rowid ASC');
     return rows.map(Bookmark.fromMap).toList();
   }
 
@@ -1104,6 +1110,7 @@ class DatabaseService {
             categoryId: catId,
             subcategory: inc.subcategory,
             note: inc.note,
+            sortOrder: inc.sortOrder,
           ).toMap(),
           conflictAlgorithm: ConflictAlgorithm.replace,
         );
@@ -1244,7 +1251,8 @@ class DatabaseService {
             to_account_id TEXT,
             category_id TEXT,
             subcategory TEXT,
-            note TEXT NOT NULL DEFAULT ''
+            note TEXT NOT NULL DEFAULT '',
+            sort_order INTEGER NOT NULL DEFAULT 0
           )
         ''');
         await target.execute('''

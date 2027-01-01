@@ -10,9 +10,18 @@ import '../widgets/confirm_delete.dart';
 import '../widgets/entity_pickers.dart';
 import '../widgets/motion.dart';
 
-class BookmarksScreen extends StatelessWidget {
+class BookmarksScreen extends StatefulWidget {
   const BookmarksScreen({super.key, required this.ctrl});
   final AppController ctrl;
+
+  @override
+  State<BookmarksScreen> createState() => _BookmarksScreenState();
+}
+
+class _BookmarksScreenState extends State<BookmarksScreen> {
+  bool _reordering = false;
+
+  AppController get ctrl => widget.ctrl;
 
   @override
   Widget build(BuildContext context) {
@@ -26,11 +35,31 @@ class BookmarksScreen extends StatelessWidget {
           appBar: AppBar(
             title: const Text('Quick Templates'),
             actions: [
-              TextButton.icon(
-                onPressed: () => _openEditor(context, null),
-                icon: Icon(Icons.add_rounded, color: p.accent, size: 19),
-                label: Text('New', style: TextStyle(color: p.accent, fontWeight: FontWeight.w700)),
-              ),
+              if (list.length > 1)
+                TextButton.icon(
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    setState(() => _reordering = !_reordering);
+                  },
+                  icon: Icon(
+                    _reordering ? Icons.check_rounded : Icons.drag_indicator_rounded,
+                    color: _reordering ? p.income : p.textSecondary,
+                    size: 18,
+                  ),
+                  label: Text(
+                    _reordering ? 'Done' : 'Order',
+                    style: TextStyle(
+                      color: _reordering ? p.income : p.textSecondary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              if (!_reordering)
+                TextButton.icon(
+                  onPressed: () => _openEditor(context, null),
+                  icon: Icon(Icons.add_rounded, color: p.accent, size: 19),
+                  label: Text('New', style: TextStyle(color: p.accent, fontWeight: FontWeight.w700)),
+                ),
             ],
           ),
           body: list.isEmpty
@@ -41,86 +70,135 @@ class BookmarksScreen extends StatelessWidget {
                     style: TextStyle(color: p.textSecondary, fontSize: 13.5),
                   ),
                 )
-              : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
-                  itemCount: list.length,
-                  itemBuilder: (_, i) {
-                    final bm = list[i];
-                    final cat = bm.categoryId != null ? ctrl.categoryMap[bm.categoryId!] : null;
-                    final acc = ctrl.accountMap[bm.accountId];
-                    final dst = bm.toAccountId != null ? ctrl.accountMap[bm.toAccountId!] : null;
-                    final color = switch (bm.type) {
-                      TxnType.income => p.income,
-                      TxnType.expense => cat?.color ?? p.expense,
-                      TxnType.transfer => p.transfer,
-                    };
-                    final subLabel = bm.type == TxnType.transfer
-                        ? '${acc?.name ?? ''} → ${dst?.name ?? ''}'
-                        : '${bm.subcategory != null ? '${cat?.name ?? ''} · ${bm.subcategory}' : (cat?.name ?? bm.type.name)} · ${acc?.name ?? ''}';
-
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(20),
-                        onTap: () => _openEditor(context, bm),
-                        child: LedgrCard(
-                          child: Row(
-                            children: [
-                              CategoryBadge(
-                                iconName: bm.type == TxnType.transfer
-                                    ? 'swap_horiz'
-                                    : (bm.subcategory != null && cat != null
-                                        ? cat.iconForSub(bm.subcategory!)
-                                        : (cat?.iconName ?? 'bolt')),
-                                color: color,
-                                size: 40,
-                                radius: 12,
+              : Column(
+                  children: [
+                    if (_reordering)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                        child: Row(
+                          children: [
+                            Icon(Icons.info_outline_rounded, size: 14, color: p.textTertiary),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                'Drag handles to reorder — synced to Home bar & Quick-Tap Widget.',
+                                style: TextStyle(color: p.textTertiary, fontSize: 11.5),
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(bm.label, style: TextStyle(color: p.textPrimary, fontSize: 14.5, fontWeight: FontWeight.w700)),
-                                    Text(subLabel, style: TextStyle(color: p.textSecondary, fontSize: 11.8), maxLines: 1, overflow: TextOverflow.ellipsis),
-                                  ],
-                                ),
-                              ),
-                              Text(ctrl.fmt(bm.amount), style: numericStyle(color: color, size: 14)),
-                              const SizedBox(width: 4),
-                              IconButton(
-                                tooltip: 'Log now',
-                                icon: Icon(Icons.add_circle_rounded, color: p.accent),
-                                onPressed: () async {
-                                  await ctrl.quickLogBookmark(bm);
-                                  HapticFeedback.mediumImpact();
-                                  if (!context.mounted) return;
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text('Logged ${bm.label}')),
-                                  );
-                                },
-                              ),
-                              IconButton(
-                                icon: Icon(Icons.delete_outline_rounded, color: p.expense, size: 20),
-                                onPressed: () async {
-                                  final ok = await confirmDelete(
-                                    context,
-                                    title: 'Delete template?',
-                                    message: 'Remove "${bm.label}"? You can undo for 30 seconds.',
-                                  );
-                                  if (ok) await ctrl.deleteBookmark(bm.id);
-                                },
-                              ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ),
-                    );
-                  },
+                    Expanded(
+                      child: _reordering
+                          ? ReorderableListView.builder(
+                              buildDefaultDragHandles: false,
+                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 36),
+                              itemCount: list.length,
+                              onReorderItem: (oldI, newI) async {
+                                final next = List<Bookmark>.from(list);
+                                final moved = next.removeAt(oldI);
+                                next.insert(newI, moved);
+                                HapticFeedback.selectionClick();
+                                await ctrl.reorderBookmarks(next);
+                              },
+                              itemBuilder: (_, i) => _buildTemplateTile(context, p, list[i], reorderIndex: i),
+                            )
+                          : ListView.builder(
+                              padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
+                              itemCount: list.length,
+                              itemBuilder: (_, i) => _buildTemplateTile(context, p, list[i]),
+                            ),
+                    ),
+                  ],
                 ),
         );
       },
     );
+  }
+
+  Widget _buildTemplateTile(BuildContext context, LedgrPalette p, Bookmark bm, {int? reorderIndex}) {
+    final cat = bm.categoryId != null ? ctrl.categoryMap[bm.categoryId!] : null;
+    final acc = ctrl.accountMap[bm.accountId];
+    final dst = bm.toAccountId != null ? ctrl.accountMap[bm.toAccountId!] : null;
+    final color = switch (bm.type) {
+      TxnType.income => p.income,
+      TxnType.expense => cat?.color ?? p.expense,
+      TxnType.transfer => p.transfer,
+    };
+    final subLabel = bm.type == TxnType.transfer
+        ? '${acc?.name ?? ''} → ${dst?.name ?? ''}'
+        : '${bm.subcategory != null ? '${cat?.name ?? ''} · ${bm.subcategory}' : (cat?.name ?? bm.type.name)} · ${acc?.name ?? ''}';
+
+    final tile = Padding(
+      key: ValueKey('bm_${bm.id}'),
+      padding: const EdgeInsets.only(bottom: 10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: reorderIndex != null ? null : () => _openEditor(context, bm),
+        child: LedgrCard(
+          child: Row(
+            children: [
+              CategoryBadge(
+                iconName: bm.type == TxnType.transfer
+                    ? 'swap_horiz'
+                    : (bm.subcategory != null && cat != null
+                        ? cat.iconForSub(bm.subcategory!)
+                        : (cat?.iconName ?? 'bolt')),
+                color: color,
+                size: 40,
+                radius: 12,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(bm.label, style: TextStyle(color: p.textPrimary, fontSize: 14.5, fontWeight: FontWeight.w700)),
+                    Text(subLabel, style: TextStyle(color: p.textSecondary, fontSize: 11.8), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ],
+                ),
+              ),
+              Text(ctrl.fmt(bm.amount), style: numericStyle(color: color, size: 14)),
+              const SizedBox(width: 4),
+              if (reorderIndex != null)
+                ReorderableDragStartListener(
+                  index: reorderIndex,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    child: Icon(Icons.drag_handle_rounded, color: p.textSecondary, size: 22),
+                  ),
+                )
+              else ...[
+                IconButton(
+                  tooltip: 'Log now',
+                  icon: Icon(Icons.add_circle_rounded, color: p.accent),
+                  onPressed: () async {
+                    await ctrl.quickLogBookmark(bm);
+                    HapticFeedback.mediumImpact();
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Logged ${bm.label}')),
+                    );
+                  },
+                ),
+                IconButton(
+                  icon: Icon(Icons.delete_outline_rounded, color: p.expense, size: 20),
+                  onPressed: () async {
+                    final ok = await confirmDelete(
+                      context,
+                      title: 'Delete template?',
+                      message: 'Remove "${bm.label}"? You can undo for 30 seconds.',
+                    );
+                    if (ok) await ctrl.deleteBookmark(bm.id);
+                  },
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+    return tile;
   }
 
   void _openEditor(BuildContext context, Bookmark? existing) {
@@ -354,6 +432,7 @@ class BookmarksScreen extends StatelessWidget {
                           categoryId: type == TxnType.transfer ? null : catId,
                           subcategory: type == TxnType.transfer ? null : subcat,
                           note: labelCtrl.text.trim(),
+                          sortOrder: existing?.sortOrder ?? ctrl.bookmarks.length,
                         ));
                         if (ctx.mounted) Navigator.pop(ctx);
                       },

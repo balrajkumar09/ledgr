@@ -259,6 +259,14 @@
             </intent-filter>
         </receiver>
         <receiver
+            android:name=".QuickParseNotifReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="app.ledgr.ledgr.ACTION_QUICK_PARSE_REPLY" />
+                <action android:name="app.ledgr.ledgr.ACTION_QUICK_PARSE_HIDE" />
+            </intent-filter>
+        </receiver>
+        <receiver
             android:name=".ReminderBootReceiver"
             android:exported="true">
             <intent-filter>

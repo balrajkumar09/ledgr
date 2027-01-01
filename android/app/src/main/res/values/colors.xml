@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="qi_backdrop">#66000000</color>
+    <color name="qi_card_bg">#FFF9FAFC</color>
+    <color name="qi_input_bg">#FFFFFFFF</color>
+    <color name="qi_border">#FFDCE1EC</color>
+    <color name="qi_text_primary">#FF12151F</color>
+    <color name="qi_text_secondary">#FF4E566A</color>
+    <color name="qi_text_muted">#FF6B7388</color>
+    <color name="qi_accent">#FF2563EB</color>
+</resources>

@@ -19,6 +19,7 @@ class CategoriesScreen extends StatefulWidget {
 
 class _CategoriesScreenState extends State<CategoriesScreen> {
   TxnType _tab = TxnType.expense;
+  bool _reordering = false;
 
   @override
   Widget build(BuildContext context) {
@@ -32,31 +33,53 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
           appBar: AppBar(
             title: const Text('Categories'),
             actions: [
-              IconButton(
-                tooltip: 'Migrate categories',
-                icon: Icon(Icons.drive_file_move_outlined, color: p.textPrimary),
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => CategoryMigrationScreen(
-                      ctrl: widget.ctrl,
-                      initialType: _tab,
+              if (list.length > 1)
+                TextButton.icon(
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    setState(() => _reordering = !_reordering);
+                  },
+                  icon: Icon(
+                    _reordering ? Icons.check_rounded : Icons.drag_indicator_rounded,
+                    color: _reordering ? p.income : p.textSecondary,
+                    size: 18,
+                  ),
+                  label: Text(
+                    _reordering ? 'Done' : 'Order',
+                    style: TextStyle(
+                      color: _reordering ? p.income : p.textSecondary,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
-              ),
+              if (!_reordering)
+                IconButton(
+                  tooltip: 'Migrate categories',
+                  icon: Icon(Icons.drive_file_move_outlined, color: p.textPrimary),
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => CategoryMigrationScreen(
+                        ctrl: widget.ctrl,
+                        initialType: _tab,
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
-          floatingActionButton: FloatingActionButton.extended(
-            backgroundColor: _tab == TxnType.expense ? p.expense : p.income,
-            onPressed: () => _openEditor(context, null),
-            icon: const Icon(Icons.add_rounded, color: Colors.white),
-            label: const Text('New Category', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
-          ),
+          floatingActionButton: _reordering
+              ? null
+              : FloatingActionButton.extended(
+                  backgroundColor: _tab == TxnType.expense ? p.expense : p.income,
+                  onPressed: () => _openEditor(context, null),
+                  icon: const Icon(Icons.add_rounded, color: Colors.white),
+                  label: const Text('New Category', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                ),
           body: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
                 child: SlidingSegmentedPill<TxnType>(
                   values: const [TxnType.expense, TxnType.income],
                   labels: const ['Expense Categories', 'Income Categories'],
@@ -65,61 +88,102 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                   onChanged: (t) => setState(() => _tab = t),
                 ),
               ),
-              Expanded(
-                child: ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
-                  itemCount: list.length,
-                  itemBuilder: (_, i) {
-                    final c = list[i];
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: LedgrCard(
-                        onTap: () => _openEditor(context, c),
-                        child: Row(
-                          children: [
-                            CategoryBadge(iconName: c.iconName, color: c.color, size: 42, radius: 13),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    c.name,
-                                    style: TextStyle(color: p.textPrimary, fontSize: 15, fontWeight: FontWeight.w700),
-                                  ),
-                                  if (c.subcategories.isNotEmpty)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 2),
-                                      child: Wrap(
-                                        spacing: 6,
-                                        runSpacing: 3,
-                                        children: c.subcategories.take(6).map((s) {
-                                          return Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              CategoryGlyph(iconName: c.iconForSub(s), size: 13, color: c.color),
-                                              const SizedBox(width: 2.5),
-                                              Text(s, style: TextStyle(color: p.textSecondary, fontSize: 11)),
-                                            ],
-                                          );
-                                        }).toList(),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            Icon(Icons.chevron_right_rounded, color: p.textTertiary),
-                          ],
+              if (_reordering)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Row(
+                    children: [
+                      Icon(Icons.info_outline_rounded, size: 14, color: p.textTertiary),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Drag handles to reorder — synced with Add Entry picker. Tap a category to reorder its subcategories.',
+                          style: TextStyle(color: p.textTertiary, fontSize: 11.4),
                         ),
                       ),
-                    );
-                  },
+                    ],
+                  ),
                 ),
+              Expanded(
+                child: _reordering
+                    ? ReorderableListView.builder(
+                        buildDefaultDragHandles: false,
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 36),
+                        itemCount: list.length,
+                        onReorderItem: (oldI, newI) async {
+                          final next = List<Category>.from(list);
+                          final moved = next.removeAt(oldI);
+                          next.insert(newI, moved);
+                          HapticFeedback.selectionClick();
+                          await widget.ctrl.reorderCategories(_tab, next);
+                        },
+                        itemBuilder: (_, i) => _buildCategoryCard(context, p, list[i], reorderIndex: i),
+                      )
+                    : ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
+                        itemCount: list.length,
+                        itemBuilder: (_, i) => _buildCategoryCard(context, p, list[i]),
+                      ),
               ),
             ],
           ),
         );
       },
+    );
+  }
+
+  Widget _buildCategoryCard(BuildContext context, LedgrPalette p, Category c, {int? reorderIndex}) {
+    return Padding(
+      key: ValueKey('cat_set_${c.id}'),
+      padding: const EdgeInsets.only(bottom: 10),
+      child: LedgrCard(
+        onTap: reorderIndex != null ? null : () => _openEditor(context, c),
+        child: Row(
+          children: [
+            CategoryBadge(iconName: c.iconName, color: c.color, size: 42, radius: 13),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    c.name,
+                    style: TextStyle(color: p.textPrimary, fontSize: 15, fontWeight: FontWeight.w700),
+                  ),
+                  if (c.subcategories.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 3,
+                        children: c.subcategories.take(6).map((s) {
+                          return Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              CategoryGlyph(iconName: c.iconForSub(s), size: 13, color: c.color),
+                              const SizedBox(width: 2.5),
+                              Text(s, style: TextStyle(color: p.textSecondary, fontSize: 11)),
+                            ],
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (reorderIndex != null)
+              ReorderableDragStartListener(
+                index: reorderIndex,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  child: Icon(Icons.drag_handle_rounded, color: p.textSecondary, size: 22),
+                ),
+              )
+            else
+              Icon(Icons.chevron_right_rounded, color: p.textTertiary),
+          ],
+        ),
+      ),
     );
   }
 
@@ -132,6 +196,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     int colorVal = existing?.colorValue ?? kAccentColors.first;
     final subs = List<String>.from(existing?.subcategories ?? const []);
     final subIcons = Map<String, String>.from(existing?.subcategoryIcons ?? const {});
+    bool reorderingSubs = false;
 
     showModalBottomSheet<void>(
       context: context,
@@ -256,60 +321,136 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                         }).toList(),
                       ),
                       const SizedBox(height: 16),
-                      Text('SUBCATEGORIES & ICONS', style: microLabel(p.textTertiary, size: 9.5)),
-                      const SizedBox(height: 8),
-                      // One-handed add subcategory row with its own searchable icon picker!
                       Row(
                         children: [
-                          GestureDetector(
-                            onTap: () async {
-                              final picked = await showIconPickerSheet(
-                                ctx,
-                                currentIcon: newSubIcon,
-                                accentColor: Color(colorVal),
-                                title: 'SUBCATEGORY ICON',
-                              );
-                              if (picked != null) setS(() => newSubIcon = picked);
-                            },
-                            child: CategoryBadge(iconName: newSubIcon, color: Color(colorVal), size: 42, radius: 12),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextField(
-                              controller: newSubCtrl,
-                              style: TextStyle(color: p.textPrimary, fontSize: 13.5),
-                              decoration: InputDecoration(
-                                hintText: 'Add subcategory (e.g. Coffee)',
-                                filled: true,
-                                fillColor: p.surfaceElevated,
-                                isDense: true,
-                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(13)),
+                          Text('SUBCATEGORIES & ICONS', style: microLabel(p.textTertiary, size: 9.5)),
+                          const Spacer(),
+                          if (subs.length > 1)
+                            GestureDetector(
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                setS(() => reorderingSubs = !reorderingSubs);
+                              },
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    reorderingSubs ? Icons.check_rounded : Icons.drag_indicator_rounded,
+                                    size: 14,
+                                    color: reorderingSubs ? p.income : p.accent,
+                                  ),
+                                  const SizedBox(width: 3),
+                                  Text(
+                                    reorderingSubs ? 'Done' : 'Order',
+                                    style: TextStyle(
+                                      color: reorderingSubs ? p.income : p.accent,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 6),
-                          FilledButton(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: Color(colorVal),
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                            ),
-                            onPressed: () {
-                              final s = newSubCtrl.text.trim();
-                              if (s.isEmpty || subs.contains(s)) return;
-                              HapticFeedback.selectionClick();
-                              setS(() {
-                                subs.add(s);
-                                subIcons[s] = newSubIcon;
-                                newSubCtrl.clear();
-                              });
-                            },
-                            child: const Text('Add', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
-                          ),
                         ],
                       ),
+                      const SizedBox(height: 8),
+                      // One-handed add subcategory row with its own searchable icon picker!
+                      if (!reorderingSubs)
+                        Row(
+                          children: [
+                            GestureDetector(
+                              onTap: () async {
+                                final picked = await showIconPickerSheet(
+                                  ctx,
+                                  currentIcon: newSubIcon,
+                                  accentColor: Color(colorVal),
+                                  title: 'SUBCATEGORY ICON',
+                                );
+                                if (picked != null) setS(() => newSubIcon = picked);
+                              },
+                              child: CategoryBadge(iconName: newSubIcon, color: Color(colorVal), size: 42, radius: 12),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TextField(
+                                controller: newSubCtrl,
+                                style: TextStyle(color: p.textPrimary, fontSize: 13.5),
+                                decoration: InputDecoration(
+                                  hintText: 'Add subcategory (e.g. Coffee)',
+                                  filled: true,
+                                  fillColor: p.surfaceElevated,
+                                  isDense: true,
+                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(13)),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: Color(colorVal),
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                              onPressed: () {
+                                final s = newSubCtrl.text.trim();
+                                if (s.isEmpty || subs.contains(s)) return;
+                                HapticFeedback.selectionClick();
+                                setS(() {
+                                  subs.add(s);
+                                  subIcons[s] = newSubIcon;
+                                  newSubCtrl.clear();
+                                });
+                              },
+                              child: const Text('Add', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                            ),
+                          ],
+                        ),
                       const SizedBox(height: 10),
-                      if (subs.isNotEmpty)
+                      if (subs.isNotEmpty && reorderingSubs)
+                        ReorderableListView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          buildDefaultDragHandles: false,
+                          itemCount: subs.length,
+                          onReorderItem: (oldI, newI) {
+                            HapticFeedback.selectionClick();
+                            setS(() {
+                              final moved = subs.removeAt(oldI);
+                              subs.insert(newI, moved);
+                            });
+                          },
+                          itemBuilder: (_, i) {
+                            final s = subs[i];
+                            final ic = subIcons[s] ?? iconName;
+                            return Container(
+                              key: ValueKey('sub_ed_$s'),
+                              margin: const EdgeInsets.only(bottom: 6),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                              decoration: BoxDecoration(
+                                color: p.surfaceElevated,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: p.border),
+                              ),
+                              child: Row(
+                                children: [
+                                  CategoryGlyph(iconName: ic, size: 18, color: Color(colorVal)),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(s, style: TextStyle(color: p.textPrimary, fontSize: 13, fontWeight: FontWeight.w600)),
+                                  ),
+                                  ReorderableDragStartListener(
+                                    index: i,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                                      child: Icon(Icons.drag_handle_rounded, size: 20, color: p.textSecondary),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        )
+                      else if (subs.isNotEmpty)
                         Wrap(
                           spacing: 7,
                           runSpacing: 7,

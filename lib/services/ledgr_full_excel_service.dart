@@ -139,6 +139,7 @@ class LedgrFullExcelService {
     'category_id',
     'subcategory',
     'note',
+    'sort_order',
   ];
 
   static const _noteHeaders = [
@@ -543,6 +544,7 @@ class LedgrFullExcelService {
           'category_id': asOptStr(m['category_id']),
           'subcategory': asOptStr(m['subcategory']),
           'note': m['note'] ?? '',
+          'sort_order': asInt(m['sort_order']),
         })).toList();
 
     final notes = readSheet('Notes').map((m) => QuickNote.fromMap({

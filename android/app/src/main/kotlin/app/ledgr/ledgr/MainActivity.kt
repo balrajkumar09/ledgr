@@ -212,6 +212,14 @@ class MainActivity : FlutterFragmentActivity() {
                     ReminderScheduler.schedule(applicationContext, enabled, hour, minute)
                     result.success(true)
                 }
+                "setQuickParseNotification" -> {
+                    val enabled = call.argument<Boolean>("enabled") ?: false
+                    QuickParseNotification.setEnabled(applicationContext, enabled)
+                    result.success(true)
+                }
+                "isQuickParseNotificationEnabled" -> {
+                    result.success(QuickParseNotification.isEnabled(applicationContext))
+                }
                 "consumeDbDirtyFromWidget" -> {
                     val prefs = getSharedPreferences(LedgrWidgetPrefs.NAME, Context.MODE_PRIVATE)
                     val dirty = prefs.getBoolean("dbDirtyFromWidget", false)
@@ -221,6 +229,9 @@ class MainActivity : FlutterFragmentActivity() {
                 "drainQuickInputQueue" -> {
                     val drained = QuickInputQueue.drain(applicationContext)
                     LedgrWidgetUpdater.updateAll(applicationContext)
+                    if (drained.isNotEmpty()) {
+                        QuickParseNotification.resyncIfEnabled(applicationContext)
+                    }
                     result.success(drained)
                 }
                 else -> result.notImplemented()

@@ -519,6 +519,34 @@ class _MoreScreenState extends State<MoreScreen> {
                     onTap: () => _pickReminderTime(context),
                   ),
                   _div(p),
+                  LedgrGlassSwitchTile(
+                    secondary: _iconBox(Icons.edit_notifications_rounded, ctrl.quickParseNotifEnabled ? p.accent : p.textSecondary),
+                    title: Text('Persistent Quick-Parse Bar', style: TextStyle(color: p.textPrimary, fontSize: 14, fontWeight: FontWeight.w600)),
+                    subtitle: Text(
+                      ctrl.quickParseNotifEnabled
+                          ? 'Pinned silent notification · inline text box for light & dark mode'
+                          : 'Always-available notification text box to parse entries into drafts',
+                      style: TextStyle(color: p.textTertiary, fontSize: 11.5),
+                    ),
+                    value: ctrl.quickParseNotifEnabled,
+                    activeColor: p.accent,
+                    onChanged: (next) async {
+                      if (next) {
+                        final granted = await ReminderService.requestPermission();
+                        if (!granted) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Notification permission denied. Enable it in Android settings.')),
+                            );
+                          }
+                          return;
+                        }
+                      }
+                      await ctrl.setQuickParseNotifEnabled(next);
+                      await ReminderService.syncQuickParseNotification(enabled: next);
+                    },
+                  ),
+                  _div(p),
                   _tile(
                     context,
                     icon: Icons.widgets_rounded,
@@ -921,7 +949,7 @@ class _MoreScreenState extends State<MoreScreen> {
             const SizedBox(height: 20),
             Center(
               child: Text(
-                'LEDGR v2.2.2',
+                'LEDGR v2.3.1',
                 style: microLabel(p.textTertiary, size: 9.5, spacing: 1.5),
               ),
             ),

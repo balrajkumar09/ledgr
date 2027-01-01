@@ -46,7 +46,9 @@ class _LedgrAppState extends State<LedgrApp> {
     ReminderService.setQuickInputListener(() {
       widget.ctrl.processQuickInputQueue();
     });
-    // Drain any entries submitted from the Quick Parse Box widget while the app was closed.
+    // Ensure persistent quick-parse notification matches saved toggle on app launch.
+    ReminderService.syncQuickParseNotification(enabled: widget.ctrl.quickParseNotifEnabled);
+    // Drain any entries submitted from the Quick Parse Box widget or notification while closed.
     widget.ctrl.processQuickInputQueue();
     _lifecycle = AppLifecycleListener(
       onResume: () async {
@@ -55,7 +57,12 @@ class _LedgrAppState extends State<LedgrApp> {
         if (widgetDirty) {
           await widget.ctrl.reloadAll();
         }
-        // Parse any entries submitted from the Quick Parse Box widget straight into Bell Drafts.
+        // Keep Settings toggle in sync if the user tapped "Hide" directly on the persistent notification.
+        final nativeNotifEnabled = await ReminderService.isQuickParseNotificationEnabled();
+        if (nativeNotifEnabled != null && nativeNotifEnabled != widget.ctrl.quickParseNotifEnabled) {
+          await widget.ctrl.setQuickParseNotifEnabled(nativeNotifEnabled);
+        }
+        // Parse any entries submitted from the Quick Parse Box widget or notification straight into Bell Drafts.
         await widget.ctrl.processQuickInputQueue();
         // Never re-lock while a biometric/PIN dialog or system picker is active.
         if (BiometricService.instance.isAuthenticating) return;

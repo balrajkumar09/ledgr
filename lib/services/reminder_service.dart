@@ -62,4 +62,23 @@ class ReminderService {
       }
     });
   }
+
+  /// Shows or hides the persistent silent notification with an inline RemoteInput text box.
+  static Future<void> syncQuickParseNotification({required bool enabled}) async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod('setQuickParseNotification', {'enabled': enabled});
+    } catch (_) {}
+  }
+
+  /// Reads the native persistent notification toggle state (so tapping "Hide" in the shade
+  /// stays reflected in Settings when the user next returns to Ledgr).
+  static Future<bool?> isQuickParseNotificationEnabled() async {
+    if (!Platform.isAndroid) return null;
+    try {
+      return await _channel.invokeMethod<bool>('isQuickParseNotificationEnabled');
+    } catch (_) {
+      return null;
+    }
+  }
 }

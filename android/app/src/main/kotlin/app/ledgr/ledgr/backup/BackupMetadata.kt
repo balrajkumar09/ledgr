@@ -20,7 +20,7 @@ object BackupMetadata {
     const val FORMAT_SCHEMA_VERSION = 1
     const val APP_ID = "app.ledgr.ledgr"
     const val DB_NAME = "ledgr_v1.db"
-    const val CURRENT_DB_SCHEMA_VERSION = 9
+    const val CURRENT_DB_SCHEMA_VERSION = 11
     const val PREFS_FILE_NAME = "FlutterSharedPreferences.xml"
 
     const val ENTRY_METADATA = "metadata.json"

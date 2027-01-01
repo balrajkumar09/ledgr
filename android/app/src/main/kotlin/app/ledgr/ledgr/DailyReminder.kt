@@ -176,6 +176,7 @@ class ReminderBootReceiver : BroadcastReceiver() {
             intent.action == Intent.ACTION_TIMEZONE_CHANGED
         ) {
             ReminderScheduler.rescheduleIfEnabled(context)
+            QuickParseNotification.resyncIfEnabled(context)
         }
     }
 }

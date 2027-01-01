@@ -896,6 +896,8 @@ class RecurringRule {
   }
 }
 
+const Object _bookmarkUnset = Object();
+
 class Bookmark {
   const Bookmark({
     required this.id,
@@ -907,6 +909,7 @@ class Bookmark {
     this.categoryId,
     this.subcategory,
     this.note = '',
+    this.sortOrder = 0,
   });
 
   final String id;
@@ -918,6 +921,32 @@ class Bookmark {
   final String? categoryId;
   final String? subcategory;
   final String note;
+  final int sortOrder;
+
+  Bookmark copyWith({
+    String? id,
+    String? label,
+    TxnType? type,
+    double? amount,
+    String? accountId,
+    Object? toAccountId = _bookmarkUnset,
+    Object? categoryId = _bookmarkUnset,
+    Object? subcategory = _bookmarkUnset,
+    String? note,
+    int? sortOrder,
+  }) =>
+      Bookmark(
+        id: id ?? this.id,
+        label: label ?? this.label,
+        type: type ?? this.type,
+        amount: amount ?? this.amount,
+        accountId: accountId ?? this.accountId,
+        toAccountId: toAccountId == _bookmarkUnset ? this.toAccountId : toAccountId as String?,
+        categoryId: categoryId == _bookmarkUnset ? this.categoryId : categoryId as String?,
+        subcategory: subcategory == _bookmarkUnset ? this.subcategory : subcategory as String?,
+        note: note ?? this.note,
+        sortOrder: sortOrder ?? this.sortOrder,
+      );
 
   Map<String, Object?> toMap() => {
         'id': id,
@@ -929,6 +958,7 @@ class Bookmark {
         'category_id': categoryId,
         'subcategory': subcategory,
         'note': note,
+        'sort_order': sortOrder,
       };
 
   static Bookmark fromMap(Map<String, Object?> m) => Bookmark(
@@ -944,6 +974,7 @@ class Bookmark {
         categoryId: m['category_id'] as String?,
         subcategory: m['subcategory'] as String?,
         note: (m['note'] as String?) ?? '',
+        sortOrder: (m['sort_order'] as int?) ?? 0,
       );
 }
 

@@ -66,6 +66,9 @@ class AppController extends ChangeNotifier {
   int reminderHour = 21;
   int reminderMinute = 30;
 
+  // Persistent quick-parse notification with inline text reply (default off)
+  bool quickParseNotifEnabled = false;
+
   // On-device Local AI mode (Gemini Nano via AICore; off by default -> regex/OCR mode)
   bool localAiEnabled = false;
 
@@ -314,6 +317,7 @@ class AppController extends ChangeNotifier {
     reminderEnabled = p.getBool('reminder_enabled') ?? false;
     reminderHour = (p.getInt('reminder_hour') ?? 21).clamp(0, 23);
     reminderMinute = (p.getInt('reminder_minute') ?? 30).clamp(0, 59);
+    quickParseNotifEnabled = p.getBool('quick_parse_notif_enabled') ?? false;
     localAiEnabled = p.getBool('local_ai_enabled') ?? false;
 
     final draftsRaw = p.getString('pending_drafts');
@@ -2782,6 +2786,13 @@ class AppController extends ChangeNotifier {
     await reloadAll();
   }
 
+  Future<void> reorderBookmarks(List<Bookmark> reordered) async {
+    for (var i = 0; i < reordered.length; i++) {
+      await _db.upsertBookmark(reordered[i].copyWith(sortOrder: i));
+    }
+    await reloadAll();
+  }
+
   Future<void> deleteBookmark(String id, {bool withUndo = true}) async {
     final snapshot = bookmarks.where((b) => b.id == id).firstOrNull;
     await _db.deleteBookmark(id);
@@ -2918,6 +2929,7 @@ class AppController extends ChangeNotifier {
         'reminder_enabled': reminderEnabled ? '1' : '0',
         'reminder_hour': reminderHour.toString(),
         'reminder_minute': reminderMinute.toString(),
+        'quick_parse_notif_enabled': quickParseNotifEnabled ? '1' : '0',
         'local_ai_enabled': localAiEnabled ? '1' : '0',
       };
 
@@ -3271,6 +3283,7 @@ class AppController extends ChangeNotifier {
     await restoreBool('banner_upcoming_sips', (v) => showBannerUpcomingSips = v);
     await restoreBool('banner_insufficient_sip', (v) => showBannerInsufficientSip = v);
     await restoreBool('reminder_enabled', (v) => reminderEnabled = v);
+    await restoreBool('quick_parse_notif_enabled', (v) => quickParseNotifEnabled = v);
     await restoreBool('local_ai_enabled', (v) => localAiEnabled = v);
     if (s.containsKey('reminder_hour')) {
       final parsed = int.tryParse(s['reminder_hour'] ?? '');
@@ -3376,6 +3389,12 @@ class AppController extends ChangeNotifier {
       reminderMinute = minute.clamp(0, 59);
       await _prefs?.setInt('reminder_minute', reminderMinute);
     }
+    notifyListeners();
+  }
+
+  Future<void> setQuickParseNotifEnabled(bool enabled) async {
+    quickParseNotifEnabled = enabled;
+    await _prefs?.setBool('quick_parse_notif_enabled', enabled);
     notifyListeners();
   }
 
