@@ -189,7 +189,7 @@ class _HomeShellState extends State<HomeShell> {
         }
       },
       child: Scaffold(
-        backgroundColor: p.bg,
+        backgroundColor: p.scaffoldBg,
         extendBody: true,
         body: Stack(
           children: [

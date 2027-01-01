@@ -6,6 +6,7 @@ import '../models/models.dart';
 import '../services/insights_engine.dart';
 import '../state/app_controller.dart';
 import '../theme/ledgr_theme.dart';
+import '../widgets/editorial_cover_shell.dart';
 import '../widgets/insights_charts.dart';
 import '../widgets/ledgr_glass.dart';
 import '../widgets/motion.dart';
@@ -468,13 +469,37 @@ class _InsightsScreenState extends State<InsightsScreen> {
 
     String fmt(double v) => ctrl.fmt(v);
     final hidden = ctrl.hideBalances;
+    final currTot = ctrl.totalsFor(cycleTxns());
+    final savingsRate = currTot.income > 0
+        ? (((currTot.income - currTot.expense) / currTot.income) * 100.0)
+        : 0.0;
+    final netVal = currTot.income - currTot.expense;
 
     return Scaffold(
-      backgroundColor: p.bg,
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
+      backgroundColor: p.scaffoldBg,
+      body: EditorialCoverShell(
+        enabled: p.isMono && ctrl.monoShowCover,
+        eyebrow: 'INSIGHTS  ·  ${DateFormat('MMM yyyy').format(_month)}  ·  ${range.label}',
+        headingTop: 'Savings',
+        headingBottom: 'rate',
+        heroValue: savingsRate,
+        heroFormatter: (v) => '${v.toStringAsFixed(0)}%',
+        heroPeriodKey: 'in_${_month.year}_${_month.month}_${_rangePreset.name}',
+        behavior: SpendingBehavior.forSavingsRate(
+          savingsRate,
+          isPrivate: hidden,
+        ),
+        metaLine: hidden
+            ? 'NET ••••  ·  SPENT ••••'
+            : 'NET ${ctrl.fmtCompact(netVal)}  ·  SPENT ${ctrl.fmtCompact(currTot.expense)}',
+        isPrivate: hidden,
+        progressFraction: (savingsRate / 100.0).clamp(0.0, 1.0),
+        compactLabel: 'INSIGHTS  ·  ${DateFormat('MMM yyyy').format(_month).toUpperCase()}',
+        trailingAction: LedgrHeaderActions(ctrl: ctrl),
+        browseChild: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
             // Pinned / Static Header (never scrolls away!)
             LedgrGlassHeaderBar(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
@@ -619,6 +644,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

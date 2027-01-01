@@ -165,6 +165,8 @@ class LedgrPalette extends ThemeExtension<LedgrPalette> {
   bool get isAtelier => style == DesignSystemStyle.atelier;
   bool get isMono => style == DesignSystemStyle.mono;
   bool get isSharpMono => isMono && monoCorners == MonoCorners.sharp;
+  /// Transparent when a mesh backdrop is active so Atelier/Mono washes shine through.
+  Color get scaffoldBg => meshColors.isNotEmpty ? Colors.transparent : bg;
 
   static const obsidian = LedgrPalette(
     isDark: true,
@@ -296,49 +298,49 @@ class LedgrPalette extends ThemeExtension<LedgrPalette> {
   }) {
     final rich = mesh == AtelierMeshIntensity.rich;
     if (isDark) {
-      final bg = isOled ? const Color(0xFF000000) : const Color(0xFF08090E);
-      final text3 = const Color(0xFF8690AA);
+      final bg = isOled ? const Color(0xFF000000) : const Color(0xFF060811);
+      const text3 = Color(0xFF94A0BD);
       final ratio = wcagContrastRatio(text3, bg);
       return LedgrPalette(
         isDark: true,
         isOled: isOled,
         bg: bg,
-        surface: isOled ? const Color(0xD80A0B10) : const Color(0xC7141723),
-        surfaceElevated: isOled ? const Color(0xE0141722) : const Color(0xD11E2334),
-        surfaceGlass: const Color(0x18FFFFFF),
-        border: const Color(0x17FFFFFF),
-        borderStrong: const Color(0x29FFFFFF),
-        textPrimary: const Color(0xFFF7F8FC),
-        textSecondary: const Color(0xFFB0B9CE),
+        surface: isOled ? const Color(0xCC0D101B) : const Color(0xB813172A),
+        surfaceElevated: isOled ? const Color(0xD6181D2E) : const Color(0xCC1E243D),
+        surfaceGlass: const Color(0x1EFFFFFF),
+        border: const Color(0x26FFFFFF),
+        borderStrong: const Color(0x3DFFFFFF),
+        textPrimary: const Color(0xFFF8FAFC),
+        textSecondary: const Color(0xFFBCC6DC),
         textTertiary: text3,
         income: const Color(0xFF34D399),
-        expense: const Color(0xFFFF7B7B),
+        expense: const Color(0xFFFF6B81),
         transfer: const Color(0xFF60A5FA),
         accent: const Color(0xFF34D399),
-        accentInk: const Color(0xFF062118),
+        accentInk: const Color(0xFF052016),
         warning: const Color(0xFFFBBF24),
-        dockBg: isOled ? const Color(0xDC08090E) : const Color(0xBC141722),
-        heroStart: isOled ? const Color(0xFF0F1F1B) : const Color(0xFF10342B),
-        heroEnd: isOled ? const Color(0xFF161326) : const Color(0xFF1D1B36),
+        dockBg: isOled ? const Color(0xD9080A12) : const Color(0xBF121626),
+        heroStart: isOled ? const Color(0xFF0C2620) : const Color(0xFF0F3D31),
+        heroEnd: isOled ? const Color(0xFF1A1433) : const Color(0xFF261D4D),
         style: DesignSystemStyle.atelier,
-        heroAccent: const Color(0xFFF7F8FC),
-        bgWordColor: const Color(0x2E34D399),
+        heroAccent: const Color(0xFFF8FAFC),
+        bgWordColor: const Color(0x3834D399),
         chartRamp: const [
-          Color(0xFFFF7575),
+          Color(0xFFFF6B81),
           Color(0xFF8B5CF6),
           Color(0xFFFBBF24),
           Color(0xFF38BDF8),
         ],
         meshColors: isOled
             ? [
-                Color.fromRGBO(16, 185, 129, rich ? 0.14 : 0.08),
-                Color.fromRGBO(99, 102, 241, rich ? 0.16 : 0.09),
-                Color.fromRGBO(244, 114, 182, rich ? 0.08 : 0.04),
+                Color.fromRGBO(16, 185, 129, rich ? 0.34 : 0.22),
+                Color.fromRGBO(99, 102, 241, rich ? 0.36 : 0.24),
+                Color.fromRGBO(236, 72, 153, rich ? 0.18 : 0.10),
               ]
             : [
-                Color.fromRGBO(16, 185, 129, rich ? 0.22 : 0.14),
-                Color.fromRGBO(99, 102, 241, rich ? 0.24 : 0.16),
-                Color.fromRGBO(244, 114, 182, rich ? 0.12 : 0.07),
+                Color.fromRGBO(16, 185, 129, rich ? 0.44 : 0.30),
+                Color.fromRGBO(99, 102, 241, rich ? 0.48 : 0.32),
+                Color.fromRGBO(236, 72, 153, rich ? 0.26 : 0.16),
               ],
         cardRadius: 24,
         heroRadius: 28,
@@ -349,43 +351,43 @@ class LedgrPalette extends ThemeExtension<LedgrPalette> {
       );
     }
 
-    const bg = Color(0xFFF6F4EF);
-    const text3 = Color(0xFF61636F);
+    const bg = Color(0xFFF5F1E8);
+    const text3 = Color(0xFF565A68);
     final ratio = wcagContrastRatio(text3, bg);
     return LedgrPalette(
       isDark: false,
       isOled: false,
       bg: bg,
-      surface: const Color(0xD6FFFFFF),
-      surfaceElevated: const Color(0xE6F1EFEA),
-      surfaceGlass: const Color(0x0E14151A),
-      border: const Color(0x1414151A),
-      borderStrong: const Color(0x2414151A),
-      textPrimary: const Color(0xFF14151A),
-      textSecondary: const Color(0xFF4F515B),
+      surface: const Color(0xCCFFFFFF),
+      surfaceElevated: const Color(0xE0F0ECE2),
+      surfaceGlass: const Color(0x1414151A),
+      border: const Color(0x1E14151A),
+      borderStrong: const Color(0x3014151A),
+      textPrimary: const Color(0xFF111318),
+      textSecondary: const Color(0xFF434752),
       textTertiary: text3,
-      income: const Color(0xFF0B7A54),
-      expense: const Color(0xFFCC412D),
-      transfer: const Color(0xFF2759BF),
-      accent: const Color(0xFF0B7A54),
+      income: const Color(0xFF047857),
+      expense: const Color(0xFFDC2626),
+      transfer: const Color(0xFF2563EB),
+      accent: const Color(0xFF047857),
       accentInk: Colors.white,
       warning: const Color(0xFFB45309),
-      dockBg: const Color(0xC7FFFFFF),
-      heroStart: const Color(0xFF1B2B25),
-      heroEnd: const Color(0xFF2D2744),
+      dockBg: const Color(0xD4FFFFFF),
+      heroStart: const Color(0xFF103329),
+      heroEnd: const Color(0xFF2B2250),
       style: DesignSystemStyle.atelier,
-      heroAccent: const Color(0xFF14151A),
-      bgWordColor: const Color(0x260B7A54),
+      heroAccent: const Color(0xFF111318),
+      bgWordColor: const Color(0x30047857),
       chartRamp: const [
-        Color(0xFFFB8C70),
-        Color(0xFF8B7AE8),
-        Color(0xFFF6C453),
-        Color(0xFF56AEE8),
+        Color(0xFFFB7185),
+        Color(0xFF7C3AED),
+        Color(0xFFF59E0B),
+        Color(0xFF0EA5E9),
       ],
       meshColors: [
-        Color.fromRGBO(167, 243, 208, rich ? 0.65 : 0.42),
-        Color.fromRGBO(254, 215, 170, rich ? 0.58 : 0.36),
-        Color.fromRGBO(199, 210, 254, rich ? 0.54 : 0.34),
+        Color.fromRGBO(52, 211, 153, rich ? 0.56 : 0.36),
+        Color.fromRGBO(251, 191, 36, rich ? 0.42 : 0.26),
+        Color.fromRGBO(129, 140, 248, rich ? 0.48 : 0.30),
       ],
       cardRadius: 24,
       heroRadius: 28,
@@ -405,8 +407,8 @@ class LedgrPalette extends ThemeExtension<LedgrPalette> {
     final seed = parseHexColor(hex);
     final hsl = HSLColor.fromColor(seed);
     final h = hsl.hue;
-    final toneS = math.min(hsl.saturation, 0.58);
-    final softS = math.min(hsl.saturation, 0.36);
+    final toneS = math.min(hsl.saturation, 0.72);
+    final softS = math.min(hsl.saturation, 0.44);
     final sharp = corners == MonoCorners.sharp;
     final cardR = sharp ? 4.0 : 24.0;
     final heroR = sharp ? 4.0 : 26.0;
@@ -415,30 +417,30 @@ class LedgrPalette extends ThemeExtension<LedgrPalette> {
     final normalizedHex = colorToHex(seed);
 
     if (!isDark) {
-      final bg = HSLColor.fromAHSL(1, h, math.min(softS, 0.14), 0.97).toColor();
-      final surface = HSLColor.fromAHSL(1, h, math.min(softS, 0.16), 0.93).toColor();
-      final surface2 = HSLColor.fromAHSL(1, h, math.min(softS, 0.18), 0.88).toColor();
+      final bg = HSLColor.fromAHSL(1, h, math.min(softS, 0.16), 0.97).toColor();
+      final surface = HSLColor.fromAHSL(0.92, h, math.min(softS, 0.18), 0.93).toColor();
+      final surface2 = HSLColor.fromAHSL(1, h, math.min(softS, 0.22), 0.87).toColor();
       final accent = ensureContrastColor(
-        HSLColor.fromAHSL(1, h, toneS, 0.36),
+        HSLColor.fromAHSL(1, h, toneS, 0.38),
         bg,
         isLightBg: true,
         minRatio: 4.8,
       );
       final heroAccent = ensureContrastColor(
-        HSLColor.fromAHSL(1, h, math.min(toneS, 0.46), 0.42),
+        HSLColor.fromAHSL(1, h, math.min(toneS, 0.62), 0.40),
         bg,
         isLightBg: true,
         minRatio: 4.6,
       );
       final income = ensureContrastColor(
-        HSLColor.fromAHSL(1, h, math.min(toneS, 0.42), 0.34),
+        HSLColor.fromAHSL(1, h, math.min(toneS, 0.56), 0.32),
         bg,
         isLightBg: true,
         minRatio: 4.6,
       );
-      const text1 = Color(0xFF11131A);
-      const text2 = Color(0xFF4B5263);
-      const text3 = Color(0xFF596173);
+      const text1 = Color(0xFF0E1117);
+      const text2 = Color(0xFF3F4654);
+      const text3 = Color(0xFF545C6E);
       final minAA = [
         wcagContrastRatio(accent, bg),
         wcagContrastRatio(heroAccent, bg),
@@ -451,34 +453,34 @@ class LedgrPalette extends ThemeExtension<LedgrPalette> {
         bg: bg,
         surface: surface,
         surfaceElevated: surface2,
-        surfaceGlass: const Color(0x0A11131A),
-        border: sharp ? const Color(0x2411131A) : const Color(0x1711131A),
-        borderStrong: sharp ? const Color(0x4711131A) : const Color(0x2911131A),
+        surfaceGlass: const Color(0x0D0E1117),
+        border: sharp ? const Color(0x300E1117) : const Color(0x1D0E1117),
+        borderStrong: sharp ? const Color(0x520E1117) : const Color(0x300E1117),
         textPrimary: text1,
         textSecondary: text2,
         textTertiary: text3,
         income: income,
-        expense: const Color(0xFFA93F3F),
+        expense: const Color(0xFFB33232),
         transfer: accent,
         accent: accent,
         accentInk: Colors.white,
-        warning: const Color(0xFF8A5D1F),
-        dockBg: HSLColor.fromAHSL(0.90, h, 0.12, 0.98).toColor(),
-        heroStart: HSLColor.fromAHSL(1, h, math.min(toneS, 0.44), 0.24).toColor(),
-        heroEnd: HSLColor.fromAHSL(1, h, math.min(toneS, 0.30), 0.16).toColor(),
+        warning: const Color(0xFF925E12),
+        dockBg: HSLColor.fromAHSL(0.92, h, 0.14, 0.98).toColor(),
+        heroStart: HSLColor.fromAHSL(1, h, math.min(toneS, 0.58), 0.24).toColor(),
+        heroEnd: HSLColor.fromAHSL(1, h, math.min(toneS, 0.42), 0.13).toColor(),
         style: DesignSystemStyle.mono,
         monoCorners: corners,
         heroAccent: heroAccent,
-        bgWordColor: HSLColor.fromAHSL(0.24, h, math.min(toneS, 0.38), 0.36).toColor(),
+        bgWordColor: HSLColor.fromAHSL(0.28, h, math.min(toneS, 0.52), 0.38).toColor(),
         chartRamp: [
-          HSLColor.fromAHSL(1, h, math.min(toneS, 0.36), 0.69).toColor(),
-          HSLColor.fromAHSL(1, h, math.min(toneS, 0.44), 0.55).toColor(),
-          HSLColor.fromAHSL(1, h, math.min(toneS, 0.50), 0.41).toColor(),
-          HSLColor.fromAHSL(1, h, math.min(toneS, 0.54), 0.27).toColor(),
+          HSLColor.fromAHSL(1, h, math.min(toneS, 0.48), 0.66).toColor(),
+          HSLColor.fromAHSL(1, h, math.min(toneS, 0.58), 0.50).toColor(),
+          HSLColor.fromAHSL(1, h, math.min(toneS, 0.66), 0.36).toColor(),
+          HSLColor.fromAHSL(1, h, math.min(toneS, 0.70), 0.24).toColor(),
         ],
         meshColors: [
-          HSLColor.fromAHSL(0.20, h, math.min(toneS, 0.45), 0.76).toColor(),
-          HSLColor.fromAHSL(0.16, h, math.min(softS, 0.32), 0.84).toColor(),
+          HSLColor.fromAHSL(0.28, h, math.min(toneS, 0.64), 0.68).toColor(),
+          HSLColor.fromAHSL(0.20, h, math.min(softS, 0.46), 0.78).toColor(),
         ],
         cardRadius: cardR,
         heroRadius: heroR,
@@ -495,28 +497,28 @@ class LedgrPalette extends ThemeExtension<LedgrPalette> {
 
     final bg = isOled
         ? const Color(0xFF000000)
-        : HSLColor.fromAHSL(1, h, math.min(softS, 0.14), 0.07).toColor();
+        : HSLColor.fromAHSL(1, h, math.min(softS, 0.20), 0.06).toColor();
     final surface = isOled
-        ? const Color(0xFF0A0B0F)
-        : HSLColor.fromAHSL(1, h, math.min(softS, 0.16), 0.11).toColor();
+        ? const Color(0xD80A0C12)
+        : HSLColor.fromAHSL(0.88, h, math.min(softS, 0.24), 0.12).toColor();
     final surface2 = isOled
-        ? const Color(0xFF13151C)
-        : HSLColor.fromAHSL(1, h, math.min(softS, 0.16), 0.15).toColor();
+        ? const Color(0xE6141722)
+        : HSLColor.fromAHSL(0.95, h, math.min(softS, 0.26), 0.17).toColor();
     final accent = ensureContrastColor(
-      HSLColor.fromAHSL(1, h, math.min(toneS, 0.48), 0.68),
+      HSLColor.fromAHSL(1, h, math.min(toneS, 0.68), 0.66),
       bg,
       isLightBg: false,
       minRatio: 4.8,
     );
     final heroAccent = ensureContrastColor(
-      HSLColor.fromAHSL(1, h, math.min(toneS, 0.46), 0.74),
+      HSLColor.fromAHSL(1, h, math.min(toneS, 0.66), 0.72),
       bg,
       isLightBg: false,
       minRatio: 5.2,
     );
-    const text1 = Color(0xFFF2F3F6);
-    const text2 = Color(0xFFA2AAB8);
-    const text3 = Color(0xFF858DA1);
+    const text1 = Color(0xFFF5F6F9);
+    const text2 = Color(0xFFB0B8C9);
+    const text3 = Color(0xFF8C96AC);
     final minAA = [
       wcagContrastRatio(accent, bg),
       wcagContrastRatio(heroAccent, bg),
@@ -529,38 +531,38 @@ class LedgrPalette extends ThemeExtension<LedgrPalette> {
       bg: bg,
       surface: surface,
       surfaceElevated: surface2,
-      surfaceGlass: const Color(0x14FFFFFF),
-      border: sharp ? const Color(0x24FFFFFF) : const Color(0x17FFFFFF),
-      borderStrong: sharp ? const Color(0x42FFFFFF) : const Color(0x29FFFFFF),
+      surfaceGlass: const Color(0x18FFFFFF),
+      border: sharp ? const Color(0x30FFFFFF) : const Color(0x1EFFFFFF),
+      borderStrong: sharp ? const Color(0x52FFFFFF) : const Color(0x33FFFFFF),
       textPrimary: text1,
       textSecondary: text2,
       textTertiary: text3,
       income: accent,
-      expense: const Color(0xFFE08585),
+      expense: const Color(0xFFFF7A7A),
       transfer: accent,
       accent: accent,
-      accentInk: const Color(0xFF0D1016),
-      warning: const Color(0xFFDFBA73),
-      dockBg: HSLColor.fromAHSL(isOled ? 0.94 : 0.88, h, 0.14, isOled ? 0.03 : 0.10).toColor(),
-      heroStart: HSLColor.fromAHSL(1, h, math.min(toneS, 0.36), isOled ? 0.10 : 0.16).toColor(),
-      heroEnd: isOled ? const Color(0xFF020203) : HSLColor.fromAHSL(1, h, math.min(toneS, 0.24), 0.09).toColor(),
+      accentInk: const Color(0xFF0A0D14),
+      warning: const Color(0xFFF0C665),
+      dockBg: HSLColor.fromAHSL(isOled ? 0.94 : 0.90, h, 0.18, isOled ? 0.04 : 0.10).toColor(),
+      heroStart: HSLColor.fromAHSL(1, h, math.min(toneS, 0.56), isOled ? 0.14 : 0.22).toColor(),
+      heroEnd: isOled ? const Color(0xFF020204) : HSLColor.fromAHSL(1, h, math.min(toneS, 0.36), 0.09).toColor(),
       style: DesignSystemStyle.mono,
       monoCorners: corners,
       heroAccent: heroAccent,
-      bgWordColor: HSLColor.fromAHSL(0.22, h, math.min(toneS, 0.38), 0.72).toColor(),
+      bgWordColor: HSLColor.fromAHSL(0.28, h, math.min(toneS, 0.56), 0.72).toColor(),
       chartRamp: [
-        HSLColor.fromAHSL(1, h, math.min(toneS, 0.30), 0.34).toColor(),
-        HSLColor.fromAHSL(1, h, math.min(toneS, 0.38), 0.48).toColor(),
-        HSLColor.fromAHSL(1, h, math.min(toneS, 0.44), 0.64).toColor(),
-        HSLColor.fromAHSL(1, h, math.min(toneS, 0.44), 0.81).toColor(),
+        HSLColor.fromAHSL(1, h, math.min(toneS, 0.44), 0.36).toColor(),
+        HSLColor.fromAHSL(1, h, math.min(toneS, 0.56), 0.50).toColor(),
+        HSLColor.fromAHSL(1, h, math.min(toneS, 0.64), 0.64).toColor(),
+        HSLColor.fromAHSL(1, h, math.min(toneS, 0.66), 0.79).toColor(),
       ],
       meshColors: isOled
           ? [
-              HSLColor.fromAHSL(0.10, h, math.min(toneS, 0.46), 0.42).toColor(),
+              HSLColor.fromAHSL(0.22, h, math.min(toneS, 0.68), 0.46).toColor(),
             ]
           : [
-              HSLColor.fromAHSL(0.20, h, math.min(toneS, 0.48), 0.44).toColor(),
-              HSLColor.fromAHSL(0.12, h, math.min(softS, 0.32), 0.34).toColor(),
+              HSLColor.fromAHSL(0.32, h, math.min(toneS, 0.68), 0.48).toColor(),
+              HSLColor.fromAHSL(0.20, h, math.min(softS, 0.46), 0.38).toColor(),
             ],
       cardRadius: cardR,
       heroRadius: heroR,

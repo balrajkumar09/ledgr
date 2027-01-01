@@ -119,7 +119,7 @@ class _MoreScreenState extends State<MoreScreen> {
 
     final canPop = Navigator.canPop(context);
     return Scaffold(
-      backgroundColor: p.bg,
+      backgroundColor: p.scaffoldBg,
       appBar: canPop
           ? AppBar(
               title: Text(
@@ -131,7 +131,7 @@ class _MoreScreenState extends State<MoreScreen> {
                   letterSpacing: -0.4,
                 ),
               ),
-              backgroundColor: p.bg,
+              backgroundColor: p.scaffoldBg,
               surfaceTintColor: Colors.transparent,
               elevation: 0,
             )
@@ -968,7 +968,7 @@ class _MoreScreenState extends State<MoreScreen> {
             const SizedBox(height: 20),
             Center(
               child: Text(
-                'LEDGR v2.4.0',
+                'LEDGR v2.5.0',
                 style: microLabel(p.textTertiary, size: 9.5, spacing: 1.5),
               ),
             ),
@@ -1195,7 +1195,7 @@ class _MoreScreenState extends State<MoreScreen> {
                 if (intensity != AtelierMeshIntensity.subtle) const SizedBox(width: 5),
                 SizedBox(
                   width: 58,
-                  child: _defaultSubChip(
+                  child: _subChipBox(
                     intensity.label,
                     ctrl.atelierMeshIntensity == intensity,
                     () => ctrl.setAtelierMeshIntensity(intensity),
@@ -1314,7 +1314,7 @@ class _MoreScreenState extends State<MoreScreen> {
                   if (c != MonoCorners.soft) const SizedBox(width: 5),
                   SizedBox(
                     width: 56,
-                    child: _defaultSubChip(
+                    child: _subChipBox(
                       c.label,
                       ctrl.monoCorners == c,
                       () => ctrl.setMonoCorners(c),
@@ -1494,29 +1494,31 @@ class _MoreScreenState extends State<MoreScreen> {
   }
 
   Widget _defaultSubChip(String label, bool active, VoidCallback onTap) {
-    return Expanded(
-      child: BouncyTap(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-          decoration: BoxDecoration(
-            color: active ? Colors.white.withValues(alpha: 0.24) : Colors.white.withValues(alpha: 0.06),
-            borderRadius: BorderRadius.circular(9),
-            border: Border.all(
-              color: active ? Colors.white.withValues(alpha: 0.72) : Colors.white.withValues(alpha: 0.12),
-            ),
+    return Expanded(child: _subChipBox(label, active, onTap));
+  }
+
+  Widget _subChipBox(String label, bool active, VoidCallback onTap) {
+    return BouncyTap(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+        decoration: BoxDecoration(
+          color: active ? Colors.white.withValues(alpha: 0.24) : Colors.white.withValues(alpha: 0.06),
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(
+            color: active ? Colors.white.withValues(alpha: 0.72) : Colors.white.withValues(alpha: 0.12),
           ),
-          alignment: Alignment.center,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              label,
-              maxLines: 1,
-              style: TextStyle(
-                color: active ? Colors.white : Colors.white.withValues(alpha: 0.65),
-                fontSize: 10,
-                fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-              ),
+        ),
+        alignment: Alignment.center,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            label,
+            maxLines: 1,
+            style: TextStyle(
+              color: active ? Colors.white : Colors.white.withValues(alpha: 0.65),
+              fontSize: 10,
+              fontWeight: active ? FontWeight.w700 : FontWeight.w600,
             ),
           ),
         ),

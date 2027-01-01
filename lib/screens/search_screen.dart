@@ -93,9 +93,9 @@ class _SearchScreenState extends State<SearchScreen> {
         final totals = widget.ctrl.totalsFor(list);
 
         return Scaffold(
-          backgroundColor: p.bg,
+          backgroundColor: p.scaffoldBg,
           appBar: AppBar(
-            backgroundColor: glassOn ? Colors.transparent : p.bg,
+            backgroundColor: glassOn || p.meshColors.isNotEmpty ? Colors.transparent : p.bg,
             flexibleSpace: glassOn
                 ? const LedgrGlassHeaderBar(
                     showBottomHairline: false,

@@ -7,6 +7,7 @@ import '../theme/ledgr_theme.dart';
 import '../widgets/category_icon.dart';
 import '../widgets/charts.dart';
 import '../widgets/copy_date_dialog.dart';
+import '../widgets/editorial_cover_shell.dart';
 import '../widgets/ledgr_glass.dart';
 import '../widgets/motion.dart';
 import '../widgets/tx_receipt_sheet.dart';
@@ -161,15 +162,49 @@ class _StatsScreenState extends State<StatsScreen> {
       _resetToTodayPage();
     }
 
-    final (_, _, _, _, periodLabel) = _scopedData(_anchorForPage(_currentPage));
+    final (activeTxns, _, _, _, periodLabel) = _scopedData(_anchorForPage(_currentPage));
+    final activeTotals = ctrl.totalsFor(activeTxns);
+    final isIncomeMode = _mode == _StatsMode.income;
+    final isBudgetMode = _mode == _StatsMode.budget;
+    final coverValue = isIncomeMode ? activeTotals.income : activeTotals.expense;
+    final coverPct = activeTotals.income > 0
+        ? (activeTotals.expense / activeTotals.income) * 100.0
+        : (activeTotals.expense > 0 ? 100.0 : 0.0);
+    final periodHeading = switch (_period) {
+      _StatsPeriod.weekly => 'Weekly',
+      _StatsPeriod.monthly => 'Monthly',
+      _StatsPeriod.yearly => 'Yearly',
+    };
     final swipeAllowed = ctrl.swipeMode == SwipeMode.monthSwitch;
 
     return Scaffold(
-      backgroundColor: p.bg,
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
+      backgroundColor: p.scaffoldBg,
+      body: EditorialCoverShell(
+        enabled: p.isMono && ctrl.monoShowCover && !isBudgetMode,
+        eyebrow: 'ANALYTICS  ·  $periodLabel',
+        headingTop: periodHeading,
+        headingBottom: isIncomeMode ? 'income' : 'expense',
+        heroValue: coverValue,
+        heroFormatter: (v) => ctrl.fmt(v),
+        heroPeriodKey: 'st_${_mode.name}_${_period.name}_$_currentPage',
+        behavior: SpendingBehavior.forSpendPct(
+          coverPct,
+          isIncome: isIncomeMode,
+          isPrivate: ctrl.hideBalances,
+        ),
+        metaLine: ctrl.hideBalances
+            ? '${activeTxns.length} ENTRIES  ·  NET ••••'
+            : '${activeTxns.length} ENTRIES  ·  NET ${ctrl.fmtCompact(activeTotals.income - activeTotals.expense)}',
+        isPrivate: ctrl.hideBalances,
+        progressFraction: isIncomeMode || activeTotals.income <= 0
+            ? null
+            : (activeTotals.expense / activeTotals.income).clamp(0.0, 1.0),
+        compactLabel: '${periodHeading.toUpperCase()} ${isIncomeMode ? 'INCOME' : 'EXPENSE'}',
+        trailingAction: LedgrHeaderActions(ctrl: ctrl),
+        browseChild: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
             LedgrGlassHeaderBar(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
               child: Row(
@@ -279,6 +314,7 @@ class _StatsScreenState extends State<StatsScreen> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

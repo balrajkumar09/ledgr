@@ -8,6 +8,7 @@ import '../theme/ledgr_theme.dart';
 import '../widgets/charts.dart';
 import '../widgets/confirm_delete.dart';
 import '../widgets/copy_date_dialog.dart';
+import '../widgets/editorial_cover_shell.dart';
 import '../widgets/expanded_bars_modal.dart';
 import '../widgets/filter_sheet.dart';
 import '../widgets/ledgr_glass.dart';
@@ -196,17 +197,45 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     final allInMonthSelected =
         monthTxns.isNotEmpty && monthTxns.every((t) => _selectedIds.contains(t.id));
 
+    final monthOnlyName = DateFormat('MMMM').format(ctrl.selectedMonth);
+    final coverSpendPct = totals.income > 0
+        ? (totals.expense / totals.income) * 100.0
+        : (totals.expense > 0 ? 100.0 : 0.0);
+    final coverBehavior = SpendingBehavior.forSpendPct(
+      coverSpendPct,
+      isPrivate: ctrl.hideBalances,
+    );
+    final coverMeta = ctrl.hideBalances
+        ? 'IN ••••  ·  NET ••••'
+        : 'IN ${ctrl.fmtCompact(totals.income)}  ·  NET ${ctrl.fmtCompact(totals.income - totals.expense)}';
+
     return PopScope(
       canPop: !(_selecting && widget.isVisible),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _selecting) _clearSelection();
       },
       child: Scaffold(
-        backgroundColor: p.bg,
-        body: SafeArea(
-          bottom: false,
-          child: Column(
-            children: [
+        backgroundColor: p.scaffoldBg,
+        body: EditorialCoverShell(
+          enabled: p.isMono && ctrl.monoShowCover && !_selecting,
+          eyebrow: 'EXPENSE  ·  $monthLabel',
+          headingTop: 'Spent in',
+          headingBottom: monthOnlyName,
+          heroValue: totals.expense,
+          heroFormatter: (v) => ctrl.fmt(v),
+          heroPeriodKey: 'tx_${ctrl.selectedMonth.year}_${ctrl.selectedMonth.month}',
+          behavior: coverBehavior,
+          metaLine: coverMeta,
+          isPrivate: ctrl.hideBalances,
+          progressFraction: totals.income > 0
+              ? (totals.expense / totals.income).clamp(0.0, 1.0)
+              : null,
+          compactLabel: 'SPENT  ·  ${monthLabel.toUpperCase()}',
+          trailingAction: LedgrHeaderActions(ctrl: ctrl),
+          browseChild: SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
               // Selection Mode Action Bar OR Standard Header Row
               if (_selecting)
                 Container(
@@ -662,6 +691,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
             ),
           ],
         ),
+      ),
       ),
     ),
     );

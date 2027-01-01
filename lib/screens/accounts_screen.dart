@@ -98,7 +98,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
         }
       },
       child: Scaffold(
-        backgroundColor: p.bg,
+        backgroundColor: p.scaffoldBg,
         body: SafeArea(
           bottom: false,
           child: Column(
