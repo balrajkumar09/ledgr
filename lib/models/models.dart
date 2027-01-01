@@ -187,6 +187,42 @@ extension AppThemeChoiceMeta on AppThemeChoice {
   bool get isLightChoice => this == AppThemeChoice.alabaster || this == AppThemeChoice.porcelain;
 }
 
+/// Orthogonal design-language layer selectable on top of any light/dark/OLED mode.
+/// Classic keeps the exact original Ledgr look and feel.
+enum DesignSystemStyle { classic, atelier, mono }
+
+extension DesignSystemStyleMeta on DesignSystemStyle {
+  String get label => switch (this) {
+        DesignSystemStyle.classic => 'Classic',
+        DesignSystemStyle.atelier => 'Atelier',
+        DesignSystemStyle.mono => 'Mono',
+      };
+
+  String get subtitle => switch (this) {
+        DesignSystemStyle.classic => 'Original Ledgr look & feel',
+        DesignSystemStyle.atelier => 'Tactile glass & soft aurora mesh',
+        DesignSystemStyle.mono => 'Editorial typography & custom hue',
+      };
+}
+
+enum MonoCorners { soft, sharp }
+
+extension MonoCornersMeta on MonoCorners {
+  String get label => switch (this) {
+        MonoCorners.soft => 'Soft',
+        MonoCorners.sharp => 'Sharp',
+      };
+}
+
+enum AtelierMeshIntensity { subtle, rich }
+
+extension AtelierMeshIntensityMeta on AtelierMeshIntensity {
+  String get label => switch (this) {
+        AtelierMeshIntensity.subtle => 'Subtle',
+        AtelierMeshIntensity.rich => 'Rich',
+      };
+}
+
 /// Setting controlling horizontal swipe behavior in Transactions & Stats.
 enum SwipeMode { monthSwitch, rowActions }
 

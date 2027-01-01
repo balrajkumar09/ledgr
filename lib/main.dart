@@ -105,8 +105,20 @@ class _LedgrAppState extends State<LedgrApp> {
         };
         final darkChoice = choice.isDarkChoice ? choice : widget.ctrl.defaultDarkTheme;
         final lightChoice = choice.isLightChoice ? choice : widget.ctrl.defaultLightTheme;
-        final darkPalette = LedgrPalette.forChoice(darkChoice);
-        final lightPalette = LedgrPalette.forChoice(lightChoice);
+        final darkPalette = LedgrPalette.resolve(
+          choice: darkChoice,
+          style: widget.ctrl.designStyle,
+          monoAccentHex: widget.ctrl.monoAccentHex,
+          monoCorners: widget.ctrl.monoCorners,
+          atelierMesh: widget.ctrl.atelierMeshIntensity,
+        );
+        final lightPalette = LedgrPalette.resolve(
+          choice: lightChoice,
+          style: widget.ctrl.designStyle,
+          monoAccentHex: widget.ctrl.monoAccentHex,
+          monoCorners: widget.ctrl.monoCorners,
+          atelierMesh: widget.ctrl.atelierMeshIntensity,
+        );
         final glassEnabled = widget.ctrl.liquidGlassEnabled;
 
         return MaterialApp(
@@ -117,16 +129,22 @@ class _LedgrAppState extends State<LedgrApp> {
           darkTheme: buildLedgrTheme(darkPalette),
           builder: (context, child) {
             final isDark = Theme.of(context).brightness == Brightness.dark;
-            final navBg = isDark ? darkPalette.bg : lightPalette.bg;
+            final activePalette = isDark ? darkPalette : lightPalette;
             SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
               statusBarColor: Colors.transparent,
               statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
-              systemNavigationBarColor: navBg,
+              systemNavigationBarColor: activePalette.bg,
               systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
             ));
+            final innerChild = activePalette.meshColors.isEmpty
+                ? (child ?? const SizedBox.shrink())
+                : _LedgrMeshBackdrop(
+                    palette: activePalette,
+                    child: child ?? const SizedBox.shrink(),
+                  );
             final content = LedgrGlassScope(
               enabled: glassEnabled,
-              child: child ?? const SizedBox.shrink(),
+              child: innerChild,
             );
             return LiquidGlassWidgets.wrap(
               theme: glassEnabled
@@ -141,6 +159,80 @@ class _LedgrAppState extends State<LedgrApp> {
               : HomeShell(ctrl: widget.ctrl),
         );
       },
+    );
+  }
+}
+
+/// Static, RepaintBoundary-isolated radial mesh wash rendered ONLY for Atelier & Mono.
+/// Classic returns its child directly with zero extra paint cost.
+class _LedgrMeshBackdrop extends StatelessWidget {
+  const _LedgrMeshBackdrop({
+    required this.palette,
+    required this.child,
+  });
+
+  final LedgrPalette palette;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = palette.meshColors;
+    return RepaintBoundary(
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: palette.bg),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (c.isNotEmpty)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: palette.isMono
+                            ? const Alignment(0.75, -0.88)
+                            : const Alignment(-0.78, -0.86),
+                        radius: 1.05,
+                        colors: [c[0], c[0].withValues(alpha: 0)],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (c.length > 1)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: palette.isMono
+                            ? const Alignment(-0.8, 0.88)
+                            : const Alignment(0.82, -0.80),
+                        radius: 1.0,
+                        colors: [c[1], c[1].withValues(alpha: 0)],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (c.length > 2)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: const Alignment(0.55, 0.72),
+                        radius: 1.1,
+                        colors: [c[2], c[2].withValues(alpha: 0)],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            child,
+          ],
+        ),
+      ),
     );
   }
 }

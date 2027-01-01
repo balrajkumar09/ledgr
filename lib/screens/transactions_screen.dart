@@ -498,7 +498,6 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                         final cat = bm.categoryId != null ? ctrl.categoryMap[bm.categoryId!] : null;
                         return BouncyTap(
                           onTap: () {
-                            HapticFeedback.selectionClick();
                             final prefill = Txn(
                               id: 'template_${bm.id}',
                               type: bm.type,

@@ -201,7 +201,26 @@ class _MoreScreenState extends State<MoreScreen> {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  Text('THEME STYLE', style: microLabel(Colors.white.withValues(alpha: 0.52), size: 9.5)),
+                  Text('DESIGN SYSTEM', style: microLabel(Colors.white.withValues(alpha: 0.52), size: 9.5)),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      for (final ds in DesignSystemStyle.values) ...[
+                        if (ds != DesignSystemStyle.classic) const SizedBox(width: 6),
+                        _designStyleChip(ds),
+                      ],
+                    ],
+                  ),
+                  AnimatedSize(
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.topCenter,
+                    child: _buildActiveDesignOptions(context, p, ctrl),
+                  ),
+                  const SizedBox(height: 14),
+                  Text('THEME MODE', style: microLabel(Colors.white.withValues(alpha: 0.52), size: 9.5)),
                   const SizedBox(height: 8),
                   Row(
                     children: [
@@ -949,7 +968,7 @@ class _MoreScreenState extends State<MoreScreen> {
             const SizedBox(height: 20),
             Center(
               child: Text(
-                'LEDGR v2.3.1',
+                'LEDGR v2.4.0',
                 style: microLabel(p.textTertiary, size: 9.5, spacing: 1.5),
               ),
             ),
@@ -1083,6 +1102,363 @@ class _MoreScreenState extends State<MoreScreen> {
             sizeCurve: Curves.easeOutCubic,
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _designStyleChip(DesignSystemStyle style) {
+    final active = widget.ctrl.designStyle == style;
+    return Expanded(
+      child: BouncyTap(
+        scaleFactor: 0.94,
+        onTap: () => widget.ctrl.setDesignStyle(style),
+        child: AnimatedContainer(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
+          decoration: BoxDecoration(
+            color: active ? Colors.white : Colors.white.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: active ? Colors.white : Colors.white.withValues(alpha: 0.16),
+            ),
+          ),
+          child: Column(
+            children: [
+              Text(
+                style.label,
+                style: TextStyle(
+                  color: active ? const Color(0xFF101223) : Colors.white,
+                  fontSize: 12.2,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 1),
+              Text(
+                switch (style) {
+                  DesignSystemStyle.classic => 'Original',
+                  DesignSystemStyle.atelier => 'Glass 3D',
+                  DesignSystemStyle.mono => 'Editorial',
+                },
+                style: TextStyle(
+                  color: active
+                      ? const Color(0xFF4B5263)
+                      : Colors.white.withValues(alpha: 0.56),
+                  fontSize: 9.2,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActiveDesignOptions(BuildContext context, LedgrPalette p, AppController ctrl) {
+    if (ctrl.designStyle == DesignSystemStyle.classic) {
+      return const SizedBox.shrink();
+    }
+
+    if (ctrl.designStyle == DesignSystemStyle.atelier) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'AURORA MESH',
+                      style: microLabel(Colors.white.withValues(alpha: 0.58), size: 8.6),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Ambient wash behind glass cards',
+                      style: TextStyle(color: Colors.white.withValues(alpha: 0.65), fontSize: 10.6),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              for (final intensity in AtelierMeshIntensity.values) ...[
+                if (intensity != AtelierMeshIntensity.subtle) const SizedBox(width: 5),
+                SizedBox(
+                  width: 58,
+                  child: _defaultSubChip(
+                    intensity.label,
+                    ctrl.atelierMeshIntensity == intensity,
+                    () => ctrl.setAtelierMeshIntensity(intensity),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+
+    // Mono customizations: 6 presets + custom hex picker + live WCAG AA badge + Soft/Sharp + Cover Hero toggle
+    final currentHex = ctrl.monoAccentHex.toUpperCase();
+    final ratio = p.minContrastRatio;
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(
+                  'MONO TONE',
+                  style: microLabel(Colors.white.withValues(alpha: 0.62), size: 8.8),
+                ),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                  decoration: BoxDecoration(
+                    color: (ratio >= 4.5 ? const Color(0xFF10B981) : const Color(0xFFF59E0B))
+                        .withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(99),
+                    border: Border.all(
+                      color: (ratio >= 4.5 ? const Color(0xFF34D399) : const Color(0xFFFBBF24))
+                          .withValues(alpha: 0.55),
+                    ),
+                  ),
+                  child: Text(
+                    'AA ${ratio >= 4.5 ? '✓' : '!'} ${ratio.toStringAsFixed(1)}:1',
+                    style: numericStyle(
+                      color: ratio >= 4.5 ? const Color(0xFF6EE7B7) : const Color(0xFFFCD34D),
+                      size: 9.4,
+                      fontFamily: p.monoFont,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 9),
+            Row(
+              children: [
+                for (final preset in kMonoAccentPresets) ...[
+                  Expanded(
+                    child: Center(
+                      child: BouncyTap(
+                        scaleFactor: 0.86,
+                        onTap: () => ctrl.setMonoAccentHex(preset.hex),
+                        child: Container(
+                          width: 26,
+                          height: 26,
+                          decoration: BoxDecoration(
+                            color: parseHexColor(preset.hex),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: currentHex == preset.hex.toUpperCase()
+                                  ? Colors.white
+                                  : Colors.white.withValues(alpha: 0.22),
+                              width: currentHex == preset.hex.toUpperCase() ? 2.5 : 1,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                BouncyTap(
+                  scaleFactor: 0.9,
+                  onTap: () => _openMonoHexPickerDialog(context, ctrl),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(99),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
+                    ),
+                    child: Text(
+                      currentHex,
+                      style: numericStyle(
+                        color: Colors.white,
+                        size: 9.4,
+                        fontFamily: p.monoFont,
+                        letterSpacing: 0,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 11),
+            Row(
+              children: [
+                Text(
+                  'CORNERS',
+                  style: microLabel(Colors.white.withValues(alpha: 0.56), size: 8.6),
+                ),
+                const SizedBox(width: 10),
+                for (final c in MonoCorners.values) ...[
+                  if (c != MonoCorners.soft) const SizedBox(width: 5),
+                  SizedBox(
+                    width: 56,
+                    child: _defaultSubChip(
+                      c.label,
+                      ctrl.monoCorners == c,
+                      () => ctrl.setMonoCorners(c),
+                    ),
+                  ),
+                ],
+                const Spacer(),
+                Text(
+                  'Cover',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.72),
+                    fontSize: 10.6,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                SizedBox(
+                  height: 26,
+                  child: Transform.scale(
+                    scale: 0.78,
+                    child: Switch.adaptive(
+                      value: ctrl.monoShowCover,
+                      activeTrackColor: Colors.white.withValues(alpha: 0.8),
+                      onChanged: (v) {
+                        HapticFeedback.selectionClick();
+                        ctrl.setMonoShowCover(v);
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openMonoHexPickerDialog(BuildContext context, AppController ctrl) async {
+    final p = context.p;
+    final textCtrl = TextEditingController(text: ctrl.monoAccentHex.toUpperCase());
+    double hue = HSLColor.fromColor(parseHexColor(ctrl.monoAccentHex)).hue;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) {
+          final previewHex = colorToHex(HSLColor.fromAHSL(1, hue, 0.52, 0.45).toColor());
+          final previewPalette = LedgrPalette.resolve(
+            choice: ctrl.themeChoice,
+            style: DesignSystemStyle.mono,
+            monoAccentHex: textCtrl.text.trim().length >= 4 ? textCtrl.text.trim() : previewHex,
+            monoCorners: ctrl.monoCorners,
+          );
+          return AlertDialog(
+            backgroundColor: p.surface,
+            title: Text('Custom Mono Tone', style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w800)),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Pick any hue or enter a hex code. Lightness auto-adjusts for WCAG AA readability.',
+                  style: TextStyle(color: p.textSecondary, fontSize: 12),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  height: 44,
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: previewPalette.bg,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: previewPalette.borderStrong),
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 22,
+                        height: 22,
+                        decoration: BoxDecoration(
+                          color: previewPalette.accent,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          '₹76,850',
+                          style: numericStyle(color: previewPalette.heroAccent, size: 17),
+                        ),
+                      ),
+                      Text(
+                        'AA ${previewPalette.minContrastRatio.toStringAsFixed(1)}:1',
+                        style: monoLabelStyle(previewPalette, color: previewPalette.accent, size: 9.5),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Slider(
+                  value: hue,
+                  min: 0,
+                  max: 360,
+                  activeColor: parseHexColor(previewHex),
+                  onChanged: (v) {
+                    setD(() {
+                      hue = v;
+                      textCtrl.text = colorToHex(HSLColor.fromAHSL(1, hue, 0.52, 0.45).toColor());
+                    });
+                  },
+                ),
+                TextField(
+                  controller: textCtrl,
+                  style: TextStyle(color: p.textPrimary, fontFamily: p.monoFont),
+                  decoration: InputDecoration(
+                    labelText: 'Hex color (e.g. #4B679A)',
+                    filled: true,
+                    fillColor: p.surfaceElevated,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  onChanged: (v) {
+                    final parsed = parseHexColor(v, fallback: Colors.transparent);
+                    if (parsed != Colors.transparent) {
+                      setD(() => hue = HSLColor.fromColor(parsed).hue);
+                    }
+                  },
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+              FilledButton(
+                onPressed: () async {
+                  final raw = textCtrl.text.trim();
+                  final valid = parseHexColor(raw, fallback: Colors.transparent);
+                  if (valid == Colors.transparent) return;
+                  await ctrl.setMonoAccentHex(colorToHex(valid));
+                  if (ctx.mounted) Navigator.pop(ctx);
+                },
+                child: const Text('Apply'),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

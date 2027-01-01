@@ -77,9 +77,22 @@ class TxRow extends StatelessWidget {
       subtitleParts.add(dateLabel!);
     }
 
+    final isMasked = amountText.contains('•••');
+    final needsGlyph = !p.isClassic &&
+        !isMasked &&
+        amountPrefixOverride == null &&
+        !amountText.startsWith('↓') &&
+        !amountText.startsWith('↑') &&
+        !amountText.startsWith('⇄') &&
+        !amountText.startsWith('-') &&
+        !amountText.startsWith('+');
+    final displayAmountText = needsGlyph
+        ? (isTransfer ? '⇄ $amountText' : (isIncome ? '↓ $amountText' : amountText))
+        : amountText;
+
     final rowContent = InkWell(
       onTap: () {
-        HapticFeedback.selectionClick();
+        HapticFeedback.lightImpact();
         onTap();
       },
       onLongPress: onLongPress == null
@@ -89,7 +102,12 @@ class TxRow extends StatelessWidget {
               onLongPress!();
             },
       child: Container(
-        color: isSelected ? p.accent.withValues(alpha: p.isDark ? 0.16 : 0.1) : Colors.transparent,
+        decoration: BoxDecoration(
+          color: isSelected ? p.accent.withValues(alpha: p.isDark ? 0.16 : 0.1) : Colors.transparent,
+          border: p.useHairlineRows
+              ? Border(bottom: BorderSide(color: p.border, width: 0.7))
+              : null,
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(
           children: [
@@ -107,7 +125,7 @@ class TxRow extends StatelessWidget {
                   ),
                 ),
                 child: isSelected
-                    ? const Icon(Icons.check_rounded, size: 13.5, color: Colors.white)
+                    ? Icon(Icons.check_rounded, size: 13.5, color: p.isMono ? p.accentInk : Colors.white)
                     : null,
               ),
               const SizedBox(width: 7),
@@ -120,7 +138,7 @@ class TxRow extends StatelessWidget {
                       : (category?.iconName ?? 'more_horiz')),
               color: isTransfer ? p.transfer : (category?.color ?? p.textSecondary),
               size: 32,
-              radius: 10,
+              radius: p.isSharpMono ? 6 : 10,
             ),
             const SizedBox(width: 9),
             Expanded(
@@ -191,18 +209,31 @@ class TxRow extends StatelessWidget {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 5.5, vertical: 1.5),
                             decoration: BoxDecoration(
-                              color: p.accent.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(5),
+                              color: p.accent.withValues(alpha: p.isMono ? 0.10 : 0.14),
+                              borderRadius: BorderRadius.circular(p.isSharpMono ? 3 : 5),
+                              border: p.isMono
+                                  ? Border.all(color: p.accent.withValues(alpha: 0.28), width: 0.7)
+                                  : null,
                             ),
                             child: Text(
                               '#$tg',
-                              style: TextStyle(color: p.accent, fontSize: 9.5, fontWeight: FontWeight.w700),
+                              style: TextStyle(
+                                fontFamily: p.monoFont,
+                                color: p.accent,
+                                fontSize: p.monoFont != null ? 9.0 : 9.5,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                         if (parseTags(tx.tag).length > 4)
                           Text(
                             '+${parseTags(tx.tag).length - 4}',
-                            style: TextStyle(color: p.textTertiary, fontSize: 9.2, fontWeight: FontWeight.w700),
+                            style: TextStyle(
+                              fontFamily: p.monoFont,
+                              color: p.textTertiary,
+                              fontSize: 9.2,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                       ],
                     ),
@@ -216,8 +247,9 @@ class TxRow extends StatelessWidget {
               children: [
                 Text(
                   // Show minus ONLY when an explicit negative amount was entered (fmt preserves '-' on negative values).
-                  amountText,
+                  displayAmountText,
                   style: numericStyle(
+                    fontFamily: p.displayFont,
                     color: amountColor,
                     size: 14.5,
                     weight: FontWeight.w700,
@@ -226,14 +258,19 @@ class TxRow extends StatelessWidget {
                 ),
                 if (tx.currency != null && tx.originalAmount != null)
                   Text(
-                    amountText.contains('•••')
+                    isMasked
                         ? '•••• ${tx.currency}'
                         : '${tx.originalAmount == tx.originalAmount!.roundToDouble() ? tx.originalAmount!.toStringAsFixed(0) : tx.originalAmount!.toStringAsFixed(2)} ${tx.currency}',
-                    style: TextStyle(color: p.warning, fontSize: 9.5, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      fontFamily: p.monoFont,
+                      color: p.warning,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 if (tx.fee > 0)
                   Text(
-                    amountText.contains('•••') ? 'fee ••' : 'fee ${tx.fee.toStringAsFixed(0)}',
+                    isMasked ? 'fee ••' : 'fee ${tx.fee.toStringAsFixed(0)}',
                     style: TextStyle(color: p.textTertiary, fontSize: 10.5),
                   ),
                 if (balanceAfterText != null)
@@ -242,6 +279,7 @@ class TxRow extends StatelessWidget {
                     child: Text(
                       'Bal $balanceAfterText',
                       style: numericStyle(
+                        fontFamily: p.monoFont,
                         color: p.textTertiary,
                         size: 10.4,
                         weight: FontWeight.w600,

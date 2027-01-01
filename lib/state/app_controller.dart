@@ -36,6 +36,11 @@ class AppController extends ChangeNotifier {
   AppThemeChoice defaultDarkTheme = AppThemeChoice.obsidian;
   AppThemeChoice defaultLightTheme = AppThemeChoice.alabaster;
   bool liquidGlassEnabled = true;
+  DesignSystemStyle designStyle = DesignSystemStyle.classic;
+  String monoAccentHex = '#4B679A';
+  MonoCorners monoCorners = MonoCorners.soft;
+  bool monoShowCover = true;
+  AtelierMeshIntensity atelierMeshIntensity = AtelierMeshIntensity.subtle;
   bool showNetWorthCard = true;
   SwipeMode swipeMode = SwipeMode.monthSwitch;
   String primaryCurrency = 'INR';
@@ -180,6 +185,23 @@ class AppController extends ChangeNotifier {
       orElse: () => AppThemeChoice.alabaster,
     );
     liquidGlassEnabled = p.getBool('liquid_glass_enabled') ?? true;
+    final dsStr = p.getString('design_style') ?? 'classic';
+    designStyle = DesignSystemStyle.values.firstWhere(
+      (e) => e.name == dsStr,
+      orElse: () => DesignSystemStyle.classic,
+    );
+    monoAccentHex = p.getString('mono_accent_hex') ?? '#4B679A';
+    final mcStr = p.getString('mono_corners') ?? 'soft';
+    monoCorners = MonoCorners.values.firstWhere(
+      (e) => e.name == mcStr,
+      orElse: () => MonoCorners.soft,
+    );
+    monoShowCover = p.getBool('mono_show_cover') ?? true;
+    final amStr = p.getString('atelier_mesh_intensity') ?? 'subtle';
+    atelierMeshIntensity = AtelierMeshIntensity.values.firstWhere(
+      (e) => e.name == amStr,
+      orElse: () => AtelierMeshIntensity.subtle,
+    );
     showNetWorthCard = p.getBool('show_net_worth_card') ?? true;
     final swipeStr = p.getString('swipe_mode') ?? 'monthSwitch';
     swipeMode = SwipeMode.values.firstWhere(
@@ -679,6 +701,37 @@ class AppController extends ChangeNotifier {
   Future<void> setLiquidGlassEnabled(bool val) async {
     liquidGlassEnabled = val;
     await _prefs?.setBool('liquid_glass_enabled', val);
+    notifyListeners();
+  }
+
+  Future<void> setDesignStyle(DesignSystemStyle style) async {
+    designStyle = style;
+    await _prefs?.setString('design_style', style.name);
+    notifyListeners();
+  }
+
+  Future<void> setMonoAccentHex(String hex) async {
+    final normalized = hex.trim().toUpperCase();
+    monoAccentHex = normalized.startsWith('#') ? normalized : '#$normalized';
+    await _prefs?.setString('mono_accent_hex', monoAccentHex);
+    notifyListeners();
+  }
+
+  Future<void> setMonoCorners(MonoCorners corners) async {
+    monoCorners = corners;
+    await _prefs?.setString('mono_corners', corners.name);
+    notifyListeners();
+  }
+
+  Future<void> setMonoShowCover(bool val) async {
+    monoShowCover = val;
+    await _prefs?.setBool('mono_show_cover', val);
+    notifyListeners();
+  }
+
+  Future<void> setAtelierMeshIntensity(AtelierMeshIntensity intensity) async {
+    atelierMeshIntensity = intensity;
+    await _prefs?.setString('atelier_mesh_intensity', intensity.name);
     notifyListeners();
   }
 
@@ -2888,6 +2941,11 @@ class AppController extends ChangeNotifier {
         'default_dark_theme': defaultDarkTheme.name,
         'default_light_theme': defaultLightTheme.name,
         'liquid_glass_enabled': liquidGlassEnabled ? '1' : '0',
+        'design_style': designStyle.name,
+        'mono_accent_hex': monoAccentHex,
+        'mono_corners': monoCorners.name,
+        'mono_show_cover': monoShowCover ? '1' : '0',
+        'atelier_mesh_intensity': atelierMeshIntensity.name,
         'show_net_worth_card': showNetWorthCard ? '1' : '0',
         'swipe_mode': swipeMode.name,
         'currency': primaryCurrency,
@@ -3142,6 +3200,35 @@ class AppController extends ChangeNotifier {
     if (s.containsKey('liquid_glass_enabled')) {
       liquidGlassEnabled = s['liquid_glass_enabled'] == '1';
       await p?.setBool('liquid_glass_enabled', liquidGlassEnabled);
+    }
+    if (s.containsKey('design_style')) {
+      designStyle = DesignSystemStyle.values.firstWhere(
+        (e) => e.name == s['design_style'],
+        orElse: () => designStyle,
+      );
+      await p?.setString('design_style', designStyle.name);
+    }
+    if (s.containsKey('mono_accent_hex') && (s['mono_accent_hex'] ?? '').isNotEmpty) {
+      monoAccentHex = s['mono_accent_hex']!;
+      await p?.setString('mono_accent_hex', monoAccentHex);
+    }
+    if (s.containsKey('mono_corners')) {
+      monoCorners = MonoCorners.values.firstWhere(
+        (e) => e.name == s['mono_corners'],
+        orElse: () => monoCorners,
+      );
+      await p?.setString('mono_corners', monoCorners.name);
+    }
+    if (s.containsKey('mono_show_cover')) {
+      monoShowCover = s['mono_show_cover'] == '1';
+      await p?.setBool('mono_show_cover', monoShowCover);
+    }
+    if (s.containsKey('atelier_mesh_intensity')) {
+      atelierMeshIntensity = AtelierMeshIntensity.values.firstWhere(
+        (e) => e.name == s['atelier_mesh_intensity'],
+        orElse: () => atelierMeshIntensity,
+      );
+      await p?.setString('atelier_mesh_intensity', atelierMeshIntensity.name);
     }
     if (s.containsKey('show_net_worth_card')) {
       showNetWorthCard = s['show_net_worth_card'] == '1';

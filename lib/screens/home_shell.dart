@@ -356,11 +356,14 @@ class _HomeShellState extends State<HomeShell> {
                       height: 48,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [p.accent, Color.lerp(p.accent, p.income, 0.35)!],
-                        ),
+                        gradient: p.isMono
+                            ? null
+                            : LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [p.accent, Color.lerp(p.accent, p.income, 0.35)!],
+                              ),
+                        color: p.isMono ? p.accent : null,
                         boxShadow: [
                           BoxShadow(
                             color: p.accent.withValues(alpha: 0.42),
@@ -369,7 +372,11 @@ class _HomeShellState extends State<HomeShell> {
                           ),
                         ],
                       ),
-                      child: const Icon(Icons.add_rounded, color: Colors.white, size: 28),
+                      child: Icon(
+                        Icons.add_rounded,
+                        color: p.isMono ? p.accentInk : Colors.white,
+                        size: 28,
+                      ),
                     ),
                   ),
                 ),
@@ -392,15 +399,17 @@ class _HomeShellState extends State<HomeShell> {
                       padding: const EdgeInsets.only(left: 6, right: 70),
                       decoration: BoxDecoration(
                         color: p.dockBg,
-                        borderRadius: BorderRadius.circular(28),
+                        borderRadius: BorderRadius.circular(p.isSharpMono ? 10 : 28),
                         border: Border.all(color: p.borderStrong),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: p.isDark ? 0.55 : 0.12),
-                            blurRadius: 28,
-                            offset: const Offset(0, 12),
-                          ),
-                        ],
+                        boxShadow: p.isSharpMono
+                            ? null
+                            : [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: p.isDark ? 0.55 : 0.12),
+                                  blurRadius: 28,
+                                  offset: const Offset(0, 12),
+                                ),
+                              ],
                       ),
                       child: Row(
                         children: [
@@ -417,6 +426,7 @@ class _HomeShellState extends State<HomeShell> {
                       top: -6,
                       child: BouncyTap(
                         scaleFactor: 0.88,
+                        haptic: false,
                         onTap: () {
                           HapticFeedback.mediumImpact();
                           showAddTxSheet(context, ctrl: widget.ctrl);
@@ -425,22 +435,32 @@ class _HomeShellState extends State<HomeShell> {
                           width: 72,
                           height: 72,
                           decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [p.accent, Color.lerp(p.accent, p.income, 0.35)!],
-                            ),
+                            shape: p.isSharpMono ? BoxShape.rectangle : BoxShape.circle,
+                            borderRadius: p.isSharpMono ? BorderRadius.circular(14) : null,
+                            gradient: p.isMono
+                                ? null
+                                : LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [p.accent, Color.lerp(p.accent, p.income, 0.35)!],
+                                  ),
+                            color: p.isMono ? p.accent : null,
                             border: Border.all(color: p.bg, width: 3),
-                            boxShadow: [
-                              BoxShadow(
-                                color: p.accent.withValues(alpha: 0.48),
-                                blurRadius: 18,
-                                offset: const Offset(0, 6),
-                              ),
-                            ],
+                            boxShadow: p.isSharpMono
+                                ? null
+                                : [
+                                    BoxShadow(
+                                      color: p.accent.withValues(alpha: 0.48),
+                                      blurRadius: 18,
+                                      offset: const Offset(0, 6),
+                                    ),
+                                  ],
                           ),
-                          child: const Icon(Icons.add_rounded, color: Colors.white, size: 34),
+                          child: Icon(
+                            Icons.add_rounded,
+                            color: p.isMono ? p.accentInk : Colors.white,
+                            size: 34,
+                          ),
                         ),
                       ),
                     ),
@@ -456,20 +476,21 @@ class _HomeShellState extends State<HomeShell> {
 
   Widget _dockItem(LedgrPalette p, int idx, IconData icon, String label) {
     final active = _tab == idx;
+    final reduce = ledgrReducedMotion(context);
     return Expanded(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: BouncyTap(
+        scaleFactor: 0.90,
         onTap: () => _handleTabTap(idx),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
+              duration: reduce ? Duration.zero : const Duration(milliseconds: 220),
               curve: Curves.easeOutCubic,
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
                 color: active ? p.accent.withValues(alpha: 0.16) : Colors.transparent,
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(p.isSharpMono ? 6 : 14),
               ),
               child: Icon(
                 icon,

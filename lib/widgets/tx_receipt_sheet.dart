@@ -13,9 +13,13 @@ import 'category_icon.dart';
 import 'confirm_delete.dart';
 import 'copy_date_dialog.dart';
 
+import 'motion.dart';
+
 /// Opens a full-detail, receipt-styled modal sheet when tapping any transaction row.
 ///
 /// Features:
+/// - Smooth container-morph entrance (gentle scale + slide + fade, zero duration
+///   when system reduced motion is enabled) with swipe-down dismissal.
 /// - Large editorial typography with auto-scaling hero amount (`FittedBox`) so even
 ///   huge numbers never clip or truncate.
 /// - Zero truncation across note, detailed description, accounts, categories, dates,
@@ -29,18 +33,99 @@ Future<void> showTxReceiptSheet(
   required Txn tx,
   String? balanceAfterText,
 }) async {
-  HapticFeedback.selectionClick();
-  await showModalBottomSheet<void>(
+  final reduce = ledgrReducedMotion(context);
+  await showGeneralDialog<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: Colors.transparent,
-    builder: (ctx) => TxReceiptSheet(
-      ctrl: ctrl,
-      tx: tx,
-      balanceAfterText: balanceAfterText,
-    ),
+    useRootNavigator: true,
+    barrierDismissible: true,
+    barrierLabel: 'Dismiss receipt',
+    barrierColor: Colors.black.withValues(alpha: 0.56),
+    transitionDuration: reduce ? Duration.zero : const Duration(milliseconds: 280),
+    pageBuilder: (ctx, _, _) {
+      return SafeArea(
+        bottom: false,
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: Material(
+            type: MaterialType.transparency,
+            child: _SwipeDismissReceiptHost(
+              child: TxReceiptSheet(
+                ctrl: ctrl,
+                tx: tx,
+                balanceAfterText: balanceAfterText,
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+    transitionBuilder: (ctx, anim, secondaryAnim, child) {
+      if (reduce) return child;
+      final curved = CurvedAnimation(
+        parent: anim,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      );
+      final scale = Tween<double>(begin: 0.93, end: 1.0).animate(curved);
+      final slide = Tween<Offset>(
+        begin: const Offset(0, 0.08),
+        end: Offset.zero,
+      ).animate(curved);
+      return FadeTransition(
+        opacity: curved,
+        child: SlideTransition(
+          position: slide,
+          child: ScaleTransition(
+            scale: scale,
+            alignment: Alignment.bottomCenter,
+            child: child,
+          ),
+        ),
+      );
+    },
   );
+}
+
+class _SwipeDismissReceiptHost extends StatefulWidget {
+  const _SwipeDismissReceiptHost({required this.child});
+  final Widget child;
+
+  @override
+  State<_SwipeDismissReceiptHost> createState() => _SwipeDismissReceiptHostState();
+}
+
+class _SwipeDismissReceiptHostState extends State<_SwipeDismissReceiptHost> {
+  double _dragY = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = ledgrReducedMotion(context);
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onVerticalDragUpdate: (d) {
+        if (d.delta.dy > 0 || _dragY > 0) {
+          setState(() => _dragY = (_dragY + d.delta.dy).clamp(0.0, 420.0));
+        }
+      },
+      onVerticalDragEnd: (d) {
+        final v = d.primaryVelocity ?? 0;
+        if (_dragY > 96 || v > 650) {
+          Navigator.of(context).pop();
+        } else {
+          setState(() => _dragY = 0);
+        }
+      },
+      onVerticalDragCancel: () => setState(() => _dragY = 0),
+      child: AnimatedContainer(
+        duration: _dragY > 0 || reduce
+            ? Duration.zero
+            : const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        transform: Matrix4.translationValues(0, _dragY, 0),
+        child: widget.child,
+      ),
+    );
+  }
 }
 
 class TxReceiptSheet extends StatefulWidget {
@@ -170,7 +255,7 @@ class _TxReceiptSheetState extends State<TxReceiptSheet> {
       child: Container(
         decoration: BoxDecoration(
           color: p.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(p.isSharpMono ? 10 : 30)),
           border: Border.all(color: p.borderStrong.withValues(alpha: 0.7)),
           boxShadow: [
             BoxShadow(
@@ -783,37 +868,34 @@ class _ReceiptActionBtn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.p;
-    final fg = filled ? Colors.white : color;
-    return Material(
-      color: filled ? color : p.surfaceElevated,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () {
-          HapticFeedback.selectionClick();
-          onTap();
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 13),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: filled ? null : Border.all(color: color.withValues(alpha: 0.30)),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 18, color: fg),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  color: fg,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                ),
+    final fg = filled
+        ? (p.isMono && color == p.accent ? p.accentInk : Colors.white)
+        : color;
+    final radius = p.isSharpMono ? 6.0 : 16.0;
+    return BouncyTap(
+      scaleFactor: 0.94,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 13),
+        decoration: BoxDecoration(
+          color: filled ? color : p.surfaceElevated,
+          borderRadius: BorderRadius.circular(radius),
+          border: filled ? null : Border.all(color: color.withValues(alpha: 0.30)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 18, color: fg),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: fg,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

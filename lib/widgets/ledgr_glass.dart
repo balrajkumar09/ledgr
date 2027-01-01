@@ -133,7 +133,7 @@ class LedgrGlassIconBtn extends StatelessWidget {
     required this.icon,
     required this.onTap,
     this.size = 34,
-    this.radius = 11,
+    this.radius,
     this.active = false,
     this.accentColor,
     this.iconColor,
@@ -143,7 +143,7 @@ class LedgrGlassIconBtn extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
   final double size;
-  final double radius;
+  final double? radius;
   final bool active;
   final Color? accentColor;
   final Color? iconColor;
@@ -154,6 +154,8 @@ class LedgrGlassIconBtn extends StatelessWidget {
     final p = context.p;
     final glassOn = LedgrGlassScope.of(context);
     final resolvedAccent = accentColor ?? p.accent;
+    final resolvedRadius = radius ?? p.buttonRadius;
+    final activeFg = p.isMono && resolvedAccent == p.accent ? p.accentInk : Colors.white;
     final resolvedIconColor = iconColor ?? (active ? resolvedAccent : p.textPrimary);
 
     if (glassOn) {
@@ -163,24 +165,23 @@ class LedgrGlassIconBtn extends StatelessWidget {
         size: size,
         iconSize: size * 0.52,
         shape: GlassIconButtonShape.roundedSquare,
-        borderRadius: radius,
+        borderRadius: resolvedRadius,
         style: active ? GlassButtonStyle.prominent : GlassButtonStyle.filled,
         tintColor: active ? resolvedAccent : null,
-        iconColor: active ? Colors.white : resolvedIconColor,
+        iconColor: active ? activeFg : resolvedIconColor,
         icon: Icon(icon),
         semanticLabel: tooltip,
         onPressed: () {
-          HapticFeedback.selectionClick();
+          HapticFeedback.lightImpact();
           onTap();
         },
       );
       return tooltip != null ? Tooltip(message: tooltip!, child: btn) : btn;
     }
 
-    final fallback = GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    final fallback = _GlassPressScale(
       onTap: () {
-        HapticFeedback.selectionClick();
+        HapticFeedback.lightImpact();
         onTap();
       },
       child: Container(
@@ -188,13 +189,61 @@ class LedgrGlassIconBtn extends StatelessWidget {
         height: size,
         decoration: BoxDecoration(
           color: active ? resolvedAccent.withValues(alpha: 0.18) : p.surface,
-          borderRadius: BorderRadius.circular(radius),
+          borderRadius: BorderRadius.circular(resolvedRadius),
           border: Border.all(color: active ? resolvedAccent : p.border),
         ),
         child: Icon(icon, color: resolvedIconColor, size: size * 0.52),
       ),
     );
     return tooltip != null ? Tooltip(message: tooltip!, child: fallback) : fallback;
+  }
+}
+
+class _GlassPressScale extends StatefulWidget {
+  const _GlassPressScale({required this.onTap, required this.child});
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  State<_GlassPressScale> createState() => _GlassPressScaleState();
+}
+
+class _GlassPressScaleState extends State<_GlassPressScale>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 95),
+    reverseDuration: const Duration(milliseconds: 190),
+  );
+
+  bool get _reduce => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = _reduce;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: reduce ? null : (_) => _ctrl.forward(),
+      onTapUp: reduce ? null : (_) => _ctrl.reverse(),
+      onTapCancel: reduce ? null : () => _ctrl.reverse(),
+      onTap: widget.onTap,
+      child: reduce
+          ? widget.child
+          : AnimatedBuilder(
+              animation: _ctrl,
+              builder: (_, child) => Transform.scale(
+                scale: 1.0 - 0.08 * _ctrl.value,
+                child: child,
+              ),
+              child: widget.child,
+            ),
+    );
   }
 }
 

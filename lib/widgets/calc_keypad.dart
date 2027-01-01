@@ -40,6 +40,12 @@ class _CalcKeypadState extends State<CalcKeypad> {
   @override
   Widget build(BuildContext context) {
     final p = context.p;
+    final reduce = ledgrReducedMotion(context);
+    final keyRadius = p.isSharpMono ? 6.0 : (p.isAtelier ? 16.0 : 13.0);
+    final doneFg = wcagContrastRatio(Colors.white, widget.accentColor) >=
+            wcagContrastRatio(const Color(0xFF0D1016), widget.accentColor)
+        ? Colors.white
+        : const Color(0xFF0D1016);
 
     Widget btn({
       required String label,
@@ -71,12 +77,12 @@ class _CalcKeypadState extends State<CalcKeypad> {
             },
             onLongPress: onLong,
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
+              duration: reduce ? Duration.zero : const Duration(milliseconds: 220),
               curve: Curves.easeOutCubic,
               height: height,
               decoration: BoxDecoration(
                 color: bg ?? (p.isOled ? const Color(0xFF0E0E14) : (p.isDark ? const Color(0xFF171721) : p.surface)),
-                borderRadius: BorderRadius.circular(13),
+                borderRadius: BorderRadius.circular(keyRadius),
                 border: Border.all(color: borderColor ?? p.border),
               ),
               alignment: Alignment.center,
@@ -84,6 +90,7 @@ class _CalcKeypadState extends State<CalcKeypad> {
                   Text(
                     label,
                     style: TextStyle(
+                      fontFamily: p.displayFont,
                       color: fg ?? p.textPrimary,
                       fontSize: fontSize,
                       fontWeight: fontWeight,
@@ -106,7 +113,7 @@ class _CalcKeypadState extends State<CalcKeypad> {
         border: Border(top: BorderSide(color: p.border)),
       ),
       child: AnimatedSize(
-        duration: const Duration(milliseconds: 240),
+        duration: reduce ? Duration.zero : const Duration(milliseconds: 240),
         curve: Curves.easeOutCubic,
         child: _showOps
             ? Column(
@@ -164,7 +171,7 @@ class _CalcKeypadState extends State<CalcKeypad> {
                     btn(
                       label: widget.showEvaluate ? '=' : '✓',
                       bg: widget.showEvaluate ? opBg : widget.accentColor,
-                      fg: widget.showEvaluate ? opFg : Colors.white,
+                      fg: widget.showEvaluate ? opFg : doneFg,
                       fontSize: widget.showEvaluate ? 22 : 20,
                       fontWeight: FontWeight.w800,
                       borderColor: widget.showEvaluate ? widget.accentColor.withValues(alpha: 0.5) : widget.accentColor,
@@ -187,7 +194,7 @@ class _CalcKeypadState extends State<CalcKeypad> {
                             label: 'DONE',
                             height: 44,
                             bg: widget.accentColor,
-                            fg: Colors.white,
+                            fg: doneFg,
                             fontSize: 13,
                             fontWeight: FontWeight.w800,
                             borderColor: widget.accentColor,
@@ -252,7 +259,7 @@ class _CalcKeypadState extends State<CalcKeypad> {
                     btn(
                       label: 'DONE',
                       bg: widget.accentColor,
-                      fg: Colors.white,
+                      fg: doneFg,
                       fontSize: 12.5,
                       fontWeight: FontWeight.w800,
                       borderColor: widget.accentColor,
